@@ -1,0 +1,1207 @@
+/*
+  Global styles — the Clea visual language. The --clea-* tokens and
+  the .t-* / .clea-prose classes live in styles/typography.css
+  (designer doc, kit 04), imported before this file. The --bg / --ink /
+  --accent family below is an alias bridge over them, kept until the
+  type-scale pass moves every rule onto the --clea-* tokens; day and
+  night both come from typography.css (data-theme="day"|"night", or
+  the system preference when unset).
+
+  App-specific additions on top of the mock: settings gate, markdown,
+  reasoning disclosure, confidential strip.
+
+  Fonts are self-hosted (Fontsource, OFL): no third-party request at
+  startup, the app still works offline. STIX Two Math stays bundled
+  (src/fonts) for Temml formulas.
+
+  House rule: NEVER use browser-default rendering — no native dialogs
+  (prompt/confirm/alert: ModalDialog instead), no default form controls
+  (checkboxes and friends are styled here, `appearance: none`), no
+  emoji where an inline SVG icon exists (emoji glyphs differ per
+  platform). If a default is ugly on one platform, it is a bug.
+*/
+
+/* Bundled with the app, used by Temml formulas (unit C1). */
+@font-face {
+  font-family: 'STIX Two Math';
+  font-display: swap;
+  src: url('./fonts/stix-two-math.woff2') format('woff2');
+}
+
+:root {
+  /* Alias bridge over the --clea-* tokens (styles/typography.css).
+     Strict derivation: neutrals, lines and shadows are tints of the
+     theme text; accent stays reserved for indicator / errors /
+     destructive, identity carries links, active marks and CTAs. */
+  --bg: var(--clea-bg);
+  --bg-side: var(--clea-surface);
+  --bg-raised: var(--clea-surface);
+  --bg-bubble: var(--clea-code-bg);
+  --ink: var(--clea-text);
+  --ink-2: var(--clea-text-muted);
+  --ink-3: var(--clea-text-muted);
+  --line: var(--clea-line);
+  --line-2: var(--clea-line-2);
+  --accent: var(--clea-accent);
+  --accent-2: var(--clea-identity);
+  --accent-soft: var(--clea-accent-soft);
+  --code-bg: var(--clea-code-bg);
+  --code-ink: var(--clea-text);
+  --hover: var(--clea-hover);
+  --menu-sh: var(--clea-menu-sh);
+  --card-sh: 0 1px 2px color-mix(in srgb, var(--clea-text) 6%, transparent);
+  --error: var(--clea-accent);
+  --ok: var(--clea-identity);
+
+  /* --cta/--cta-h: the one main button per screen (on-identity text).
+     --warn: incomplete / needs attention. --danger: destructive.
+     --sheet: sheets and dialogs. --row-x: horizontal row padding. */
+  --cta: var(--clea-identity);
+  --cta-h: color-mix(in srgb, var(--clea-identity) 85%, black);
+  --warn: var(--clea-accent);
+  --danger: var(--clea-accent);
+  /* Filled destructive button: accent in both themes. */
+  --danger-fill: var(--clea-accent);
+  --danger-fill-h: color-mix(in srgb, var(--clea-accent) 85%, black);
+  --sheet: var(--clea-surface);
+  --row-x: 16px;
+  /* --drawer-sh: the shadow of a panel sliding over the app (settings). */
+  --drawer-sh: -18px 0 48px color-mix(in srgb, var(--clea-text) 22%, transparent);
+  /* --switch-knob(-sh): the switch's knob — one white in both themes. */
+  --switch-knob: #FFF;
+  --switch-knob-sh: 0 1px 3px rgba(0, 0, 0, .28);
+
+  --font-ui: var(--clea-font-text);
+  --font-display: var(--clea-font-brand);
+  --font-mono: var(--clea-font-mono);
+
+  --radius: 10px;
+}
+
+/* --card-sh / --drawer-sh above derive from --clea-text, which is light
+   at night: keep them black there (a light shadow is a glow). */
+html[data-theme='night'] {
+  --card-sh: 0 1px 2px color-mix(in srgb, #000 6%, transparent);
+  --drawer-sh: -18px 0 48px color-mix(in srgb, #000 22%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='day']) {
+    --card-sh: 0 1px 2px color-mix(in srgb, #000 6%, transparent);
+    --drawer-sh: -18px 0 48px color-mix(in srgb, #000 22%, transparent);
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: var(--clea-font-text);
+  background: var(--clea-bg);
+  color: var(--clea-text);
+  font-size: var(--clea-size-ui);
+  line-height: 1.35;
+  overflow: hidden;
+}
+#app { height: 100%; }
+:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; border-radius: 6px; }
+svg { display: block; }
+
+/* Display font: the brand voice (greeting, brand, titles). */
+h1, h2 { font-family: var(--clea-font-brand); font-weight: 500; letter-spacing: -.01em; margin: 0; font-variation-settings: 'SOFT' 0, 'WONK' 0; }
+
+/* --- form controls (settings gate) --------------------------------------- */
+input, select, button, textarea { font: inherit; color: inherit; }
+textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: var(--ink);
+  line-height: 1.5;
+}
+/* The composer already has its own frame (.composer:focus-within), so its
+   textarea stays borderless. */
+textarea:focus:not(.composer-ta) {
+  outline: none;
+  border-color: var(--ink-3);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+input[type="text"], input[type="password"], select {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: var(--ink);
+}
+input::placeholder { color: var(--ink-3); opacity: .8; }
+input:focus, select:focus {
+  outline: none;
+  border-color: var(--ink-3);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+select option { background: var(--bg-raised); color: var(--ink); }
+
+/* Switch — a REAL checkbox styled as the pill (settings .switch): the
+   keyboard and the screen readers get it for free. block: it sits in a
+   row's trailing slot, not as a flex item, where a checkbox would stay
+   inline-block. */
+.switch {
+  appearance: none; -webkit-appearance: none;
+  display: block;
+  position: relative; flex-shrink: 0; margin: 0;
+  width: 46px; height: 28px; border-radius: 999px;
+  background: var(--line-2); cursor: pointer;
+  transition: background .2s;
+}
+.switch::after {
+  content: ''; position: absolute; top: 3px; left: 3px;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--switch-knob); box-shadow: var(--switch-knob-sh);
+  transition: left .2s cubic-bezier(.34, 1.3, .4, 1);
+}
+.switch:checked { background: var(--cta); }
+.switch:checked::after { left: 21px; }
+
+/* Default button: only used where no component class applies (settings). */
+button {
+  padding: 8px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  cursor: pointer;
+  transition: border-color .18s, color .18s, background .18s;
+}
+button:hover:not(:disabled) { border-color: var(--accent-2); color: var(--accent-2); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary {
+  background: var(--cta);
+  border-color: var(--cta);
+  color: var(--clea-on-identity);
+  font-weight: 600;
+}
+button.primary:hover:not(:disabled) { background: var(--cta-h); border-color: var(--cta-h); color: var(--clea-on-identity); }
+.settings-actions { display: flex; gap: 8px; margin-top: 4px; }
+
+/* --- settings screen helpers --------------------------------------------- */
+.center-screen {
+  height: 100%;
+  display: flex;
+  padding: 40px 24px;
+  overflow-y: auto;
+}
+.center-screen > * { margin: auto; }
+.card { max-width: 560px; width: 100%; }
+.field { margin-bottom: 16px; }
+.field label { display: block; font-size: var(--clea-size-caption); color: var(--clea-text-muted); margin-bottom: 5px; font-weight: 600; }
+/* Embeddings are not needed to start, so they are tucked away. */
+.adv { margin-top: 12px; }
+.adv summary { font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.muted { color: var(--clea-text-muted); font-size: var(--clea-size-caption); }
+.error-text { color: var(--error); font-size: var(--clea-size-caption); }
+.ok-text { color: var(--ok); font-size: var(--clea-size-caption); }
+/* ============ APP / SIDEBAR ============ */
+.app { display: flex; height: var(--app-h, 100dvh); position: relative; }
+/* v1 bars (e2e/mockups/bars.html). */
+.sidebar {
+  width: 288px;
+  flex-shrink: 0;
+  background: var(--bg-side);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  transition: margin-left .26s cubic-bezier(.3, .8, .3, 1), background .25s;
+}
+.app.side-collapsed .sidebar { margin-left: -289px; }
+.scrim { display: none; }
+
+.sb-head { display: flex; align-items: center; gap: 6px; height: 60px; padding: 0 12px 0 10px; flex-shrink: 0; }
+.sb-head .brand { flex: 1; margin-left: 2px; display: flex; align-items: center; gap: 7px; color: var(--accent-2); }
+/* Kit 04: the hat receives, at the brand's left. */
+.sb-head .brand .b-hat { width: 30px; height: 30px; flex-shrink: 0; }
+.brand b { font-family: var(--clea-font-brand); font-weight: 500; font-size: var(--clea-size-brand); line-height: 1.1; color: var(--clea-text); font-variation-settings: 'SOFT' 0, 'WONK' 0; }
+
+.sb-new { display: flex; gap: 8px; padding: 0 12px 14px; flex-shrink: 0; }
+/* The mockup .btn: 16px side padding, nowrap; hover is the global one
+   (orange border and text, background unchanged). */
+.sb-new .btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  border: 1px solid var(--line-2); border-radius: 11px;
+  background: var(--bg-raised); box-shadow: var(--card-sh);
+  min-height: 42px; padding: 0 16px;
+  font-size: var(--clea-size-ui); font-weight: 600; line-height: 1.35; color: var(--ink); font-family: inherit;
+  white-space: nowrap;
+  transition: background .15s, border-color .15s;
+}
+.sb-new .btn svg { width: 16px; height: 16px; }
+.sb-new .btn:first-child { flex: 1; }
+.sb-new .lock { width: 44px; padding: 0; color: var(--ink-2); }
+.sb-new .lock svg { width: 21px; height: 21px; }
+
+.sb-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 16px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+/* letter-spacing: normal keeps the h1/h2 heading rule out of the titles. */
+.sb-t { margin: 0 0 4px; padding: 0 10px; font-family: var(--clea-font-text); font-size: var(--clea-size-caption); font-weight: 600; letter-spacing: normal; color: var(--clea-text-muted); }
+.sb-block + .sb-block { margin-top: 18px; }
+
+/* One row, two widths: a wide `.go` button + an optional 34px `.sub` action.
+   The sub action is a SIBLING of the row button (nested role=button was
+   invalid HTML and broke keyboard/touch), and shows on hover / touch. */
+.it { display: flex; align-items: center; border-radius: 9px; min-width: 0; }
+.it:hover, .it.menu { background: var(--hover); }
+.it.on { background: var(--bg-bubble); }
+html[data-theme="night"] .it.on { background: var(--bg-raised); }
+.it .go {
+  flex: 1; min-width: 0; min-height: 38px;
+  display: flex; align-items: center; gap: 10px; padding: 0 10px;
+  border: 0; background: none; font-size: 13.5px; text-align: left;
+  color: var(--ink-2); font-family: inherit;
+}
+.it .go:hover:not(:disabled), .it.on .go { color: var(--ink); }
+.it.on .go { font-weight: 600; }
+.it .go > span:last-child, .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.it .go > svg { width: 18px; height: 18px; flex-shrink: 0; color: var(--accent-2); }
+/* The confidential mask in a conversation row (the lock is retired). */
+.it .go .mask-ico { width: 15px; height: 15px; color: var(--accent-2); flex-shrink: 0; }
+.it .sub { width: 34px; height: 34px; margin-right: 2px; opacity: 0; transition: opacity .12s; }
+.it .sub svg { width: 16px; height: 16px; }
+.it:hover .sub, .it.on .sub, .it.menu .sub, .it .sub:focus-visible { opacity: 1; }
+.it.quiet .go > svg { width: 22px; height: 22px; padding: 3px; color: var(--ink-2); }
+/* Sidebar list rows: the mockup size for the namespace circle. */
+.sidebar .wi-ico { width: 22px; height: 22px; }
+
+/* Conversation search (moved next to the list it filters). */
+.find { position: relative; margin: 0 0 12px; }
+.find > svg { position: absolute; left: 11px; top: 50%; width: 16px; height: 16px; margin-top: -8px; color: var(--ink-2); pointer-events: none; }
+.find input {
+  width: 100%; min-height: 38px; padding: 0 40px 0 35px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg); color: var(--ink);
+  font-size: 13.5px; font-family: inherit;
+  -webkit-appearance: none; appearance: none;
+}
+.find input:focus { outline: none; border-color: var(--ink-3); box-shadow: 0 0 0 3px var(--accent-soft); }
+.find input::placeholder { color: var(--ink-3); }
+.find input::-webkit-search-cancel-button { display: none; }
+.find .icon-btn { position: absolute; right: 2px; top: 50%; width: 34px; height: 34px; margin-top: -17px; }
+.find .icon-btn svg { width: 14px; height: 14px; }
+
+.hist { display: block; }
+.hg + .hg { margin-top: 14px; }
+.none { margin: 6px 10px; font-size: 13.5px; color: var(--ink-2); }
+
+.sb-foot { flex-shrink: 0; padding: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.sb-foot .go > svg { color: var(--ink-2); width: 18px; height: 18px; }
+
+/* --- modal dialog (reusable; house rule: no native browser dialogs) --- */
+.modal-scrim {
+  position: fixed; inset: 0; z-index: 60;
+  background: rgba(22, 21, 18, .42);
+  display: grid; place-items: center;
+  animation: fadeIn .18s ease;
+}
+@keyframes fadeIn { from { opacity: 0; } }
+/* The mockup .sheet: no border, 18px radius, 22px padding. */
+.modal {
+  width: min(440px, 100%);
+  max-height: min(88dvh, 720px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--sheet); border-radius: 18px;
+  box-shadow: var(--menu-sh);
+  padding: 22px;
+  animation: modalIn .22s cubic-bezier(.34, 1.2, .4, 1);
+}
+@keyframes modalIn { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+/* v1 redesign: under 720px a dialog is a bottom sheet (mockup .sheet). */
+@media (max-width: 720px) {
+  .modal-scrim { place-items: end stretch; padding: 0; }
+  .modal {
+    width: 100%;
+    border: 0;
+    border-radius: 20px 20px 0 0;
+    padding: 24px 20px calc(20px + env(safe-area-inset-bottom));
+    animation: sheetRise .26s cubic-bezier(.3, .8, .3, 1);
+  }
+  /* Actions stack, confirm last (mockup .acts column-reverse). */
+  .modal-actions { flex-direction: column-reverse; }
+  .modal-actions button { width: 100%; min-height: 48px; }
+}
+@keyframes sheetRise { from { transform: translateY(100%); } }
+/* Full-screen preview sheet (C4): the mockup's .sheet.full lines. */
+.modal.full { width: calc(100vw - 48px); max-width: 1100px; height: calc(100dvh - 48px); max-height: none; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.fh { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 20px; flex-shrink: 0; }
+.fh h3 { margin: 0 !important; }
+.modal.full .fbody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.modal.full .pv { flex: 1; min-height: 0; max-height: none; overflow: auto; display: flex; flex-direction: column; }
+.modal.full .pv-svg { justify-content: center; align-items: center; }
+.modal.full .pv-svg img { max-height: 100%; width: 100%; height: 100%; object-fit: contain; }
+.modal.full iframe { flex: 1; height: auto; }
+.modal.full .tw { width: 100%; }
+@media (max-width: 720px) { .modal.full { width: 100%; height: 100dvh; border-radius: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); } }
+/* Screen-reader-only text (mockup .sr). */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Dialog titles: the display font (mockup .sheet h3). */
+.modal-title { font: 500 var(--clea-size-title-2) / 1.3 var(--clea-font-brand); font-variation-settings: 'SOFT' 0, 'WONK' 0; text-wrap: balance; margin: 0 0 12px; }
+.modal-text { margin: 0 0 14px; font-size: var(--clea-size-ui); color: var(--clea-text-muted); line-height: 1.35; }
+/* House rule: no browser-default form controls. */
+.modal-check { display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--ink-2); margin-top: 12px; cursor: pointer; }
+.modal-check input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin: 0;
+  border: 1.5px solid var(--line-2);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.modal-check input::before {
+  content: '';
+  width: 8px;
+  height: 4.5px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translate(0, -1px);
+  opacity: 0;
+}
+.modal-check input:checked { background: var(--cta); border-color: var(--cta); }
+.modal-check input:checked::before { opacity: 1; }
+.modal-check input:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.modal-input { margin-top: 6px; }
+/* Field in a dialog: a real label above the input (mockup .sheet .fld),
+   the input on the sheet's own ground (mockup .sheet input[type=text]). */
+.modal input[type="text"] { min-height: 42px; background: var(--bg); border-color: var(--line-2); font-size: 14.5px; }
+.modal .fld { display: grid; gap: 6px; margin: 0 0 14px; }
+.modal .fld label { font-size: 13.5px; font-weight: 600; }
+.modal .fld .modal-input { margin-top: 0; }
+.modal .modal-input[aria-invalid="true"] { border-color: var(--danger); }
+/* "Enter a name." line under the field (mockup .err). */
+.modal-err { color: var(--danger); font-size: 13px; margin: 0 0 12px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+/* Footer buttons may carry a small icon (e.g. "New project"). */
+.modal-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.modal-actions button svg { width: 15px; height: 15px; flex-shrink: 0; }
+/* Dialog footer buttons are the mockup .btn: 600, 14px, 40px tall, 0 16px
+   padding, nowrap; secondaries carry the 1px --line-2 border. Wiki footer
+   is untouched. */
+.modal-actions button { min-height: 40px; font-size: var(--clea-size-ui); font-weight: 600; padding: 0 16px; white-space: nowrap; }
+.modal-actions .btn-ghost { border: 1px solid var(--line-2); color: var(--ink); }
+/* Stacked footer (mockup .acts.col3): full width in a column at every
+   width, confirm on top (column-reverse, like the mobile stack). */
+.modal-actions.stacked { flex-direction: column-reverse; }
+.modal-actions.stacked button { width: 100%; white-space: normal; }
+/* Under 720px the mockup .btn grows to 48px / 15px. */
+@media (max-width: 720px) { .modal-actions button { font-size: 15px; min-height: 48px; } }
+/* Sheet search field: raised ground and the second hairline (mockup
+   .sheet .find input). The sidebar .find keeps its own look. Mobile menus
+   (Menu.vue, ChoiceField) share the sheet class. */
+.modal .find input, .sheet .find input { background: var(--bg-raised); border-color: var(--line-2); }
+.btn-ghost {
+  padding: 8px 16px; border: 0; border-radius: var(--radius);
+  background: none; color: var(--ink-2); font-size: 13.5px;
+}
+.btn-ghost:hover { background: var(--hover); color: var(--ink); }
+/* Filled destructive middle button (mockup .btn.del): only used inside
+   dialog footers, white text on the one red of both themes. */
+.modal-actions .btn-ghost.danger-filled {
+  background: var(--danger-fill); border-color: var(--danger-fill); color: var(--clea-on-identity);
+}
+.modal-actions .btn-ghost.danger-filled:hover {
+  background: var(--danger-fill-h); border-color: var(--danger-fill-h); color: var(--clea-on-identity);
+}
+/* The v1 redesign's main button: at most one per screen or dialog. */
+button.cta {
+  background: var(--cta);
+  border-color: var(--cta);
+  color: var(--clea-on-identity);
+  font-weight: 600;
+}
+button.cta:hover:not(:disabled) { background: var(--cta-h); border-color: var(--cta-h); color: var(--clea-on-identity); }
+
+.btn-save {
+  padding: 8px 16px; border: 0; border-radius: var(--radius);
+  background: var(--cta); color: var(--clea-on-identity); font-weight: 600; font-size: 13.5px;
+  transition: background .2s;
+}
+/* Specific enough to keep the white label: the global button:hover would
+   recolor the text to --accent-2, the same as the hover background. */
+.btn-save:not(:disabled):hover { background: var(--accent-2); color: var(--clea-on-identity); }
+.btn-save.danger { background: var(--error); }
+.btn-save.danger:hover { background: color-mix(in srgb, var(--error) 85%, black); }
+
+/* The settings drawer scrim (settings, and the project settings panel):
+   one step under the panel. */
+.gs-scrim {
+  position: fixed; inset: 0; z-index: 55;
+  background: rgba(22, 21, 18, .4);
+  animation: fadeIn .2s;
+}
+@keyframes slideIn { from { transform: translateX(103%); } }
+
+/* --- the settings frame's content (SettingsFrame.vue draws the shell and
+   the foot; the two panels that fill it draw this). Global because a scoped
+   rule cannot cross the slot, and both panels need the same one. --- */
+.gs-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.gs-head { height: 64px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 16px 0 28px; }
+.gs.one .gs-head { gap: 12px; }
+/* The drawer's nav head: its title sits 20px in, not the 28px of the base. */
+.gs-nav .gs-head { padding: 0 20px; }
+.gs-pane {
+  flex: 1; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 4px 28px 40px;
+  scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+}
+/* A section, and the small titles and notes under it (mockup .sec/.grp-t/.note). */
+.sec { max-width: 560px; }
+.grp-t {
+  margin: 26px 0 8px;
+  padding-left: var(--row-x);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+.note { margin: 8px var(--row-x) 0; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+@media (max-width: 720px) {
+  .gs-head { height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0 20px; }
+  /* Every head wears the phone's padding, the nav head's own rule too. */
+  .gs-nav .gs-head { padding: env(safe-area-inset-top) 8px 0 20px; }
+  .gs.one .gs-head { padding-left: 16px; }
+  /* The drawer's section head: its Back button hugs the edge. */
+  .gs:not(.one) .gs-main .gs-head { padding-left: 6px; border-bottom: 1px solid var(--line); }
+  .gs-pane { padding: 18px 16px calc(40px + env(safe-area-inset-bottom)); }
+}
+
+/* --- all-projects list (v1 bars): rows inside the house dialog --- */
+.modal .pl { display: grid; margin: 0 -10px; }
+.pr-row { display: flex; align-items: center; }
+/* Mockup .sheet .pl .mi: the rows are 48px tall. */
+.pr-row .mi { flex: 1; min-width: 0; width: auto; min-height: 48px; }
+.pr-row .icon-btn { width: 44px; height: 44px; margin-left: 4px; flex-shrink: 0; }
+.pr-row .mi .wi-ico { width: 28px; height: 28px; }
+.pr-row .mi .wi-ico svg { width: 14px; height: 14px; }
+
+/* ============ MAIN / TOPBAR ============ */
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); transition: background .25s; }
+/* v1 topbar: [when-col show] [title over project] —spacer— [wiki] [theme] [when-col +]. */
+/* Mockup .topbar: fixed height, no vertical padding. */
+.topbar { display: flex; align-items: center; height: calc(60px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 16px 0 12px; gap: 4px; flex-shrink: 0; }
+.sp { flex: 1; min-width: 0; }
+/* Buttons that only exist while the sidebar is hidden ("when collapsed");
+   on mobile the sidebar starts hidden, so they show there too. */
+.app:not(.side-collapsed) .when-col, .app:not(.side-collapsed) .menu-btn { display: none; }
+.icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+  border: 0;
+  background: none;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background .18s, color .18s;
+}
+.icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--ink); border-color: transparent; }
+.icon-btn svg { width: 18px; height: 18px; }
+/* The context button: the conversation title over the project name, and
+   the single entry point to conversation + project actions (v1 bars). */
+.ctx {
+  display: flex; align-items: center; gap: 8px;
+  min-width: 0; max-width: min(520px, 100%); min-height: 44px;
+  padding: 4px 10px; border: 0; border-radius: 10px;
+  background: none; text-align: left; font-family: inherit; color: var(--ink);
+}
+.ctx:hover, .ctx[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
+.ctx .tt { min-width: 0; display: grid; }
+.ctx b { font-size: var(--clea-size-ui); font-weight: 600; line-height: 1.35; color: var(--clea-text); }
+.ctx small { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--clea-size-caption); line-height: 1.35; color: var(--clea-text-muted); }
+.ctx small .wi-ico { width: 16px; height: 16px; }
+.ctx small .wi-ico svg { width: 8px; height: 8px; }
+.ctx > svg { width: 14px; height: 14px; flex-shrink: 0; color: var(--ink-2); }
+.ctx b svg { display: inline-block; width: 17px; height: 17px; vertical-align: -3px; margin-right: 6px; color: var(--accent-2); }
+
+/* The wiki button (the notes button left the sidebar): one press, always. */
+.wk {
+  display: flex; align-items: center; gap: 8px;
+  min-height: 40px; padding: 0 12px;
+  border: 0; background: none; border-radius: 9px;
+  font-size: 14px; font-weight: 600; color: var(--ink-2);
+  flex-shrink: 0; font-family: inherit;
+}
+.wk:hover { background: var(--hover); color: var(--ink); }
+.wk svg { width: 18px; height: 18px; }
+
+/* The model picker — it lives in the composer on every screen size (v1). */
+.mdl {
+  display: flex; align-items: center; gap: 7px;
+  min-width: 0; min-height: 36px; max-width: 40vw;
+  padding: 0 10px; border: 0; border-radius: 9px; background: none;
+  font-size: 13.5px; font-weight: 600; color: var(--ink-2); font-family: inherit;
+}
+.mdl:hover:not(:disabled), .mdl[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
+.mdl svg { width: 13px; height: 13px; flex-shrink: 0; }
+.mdl:disabled { opacity: .4; }
+
+/* ============ DROPDOWN MENU (Menu.vue) ============ */
+/* The sidebar rows also carry a `menu` class when open (Sidebar.vue):
+   never style bare `.menu` — only .menu-pop / .menu-panel below. */
+/* Desktop: the bubble is a fixed element teleported to body, placed from
+   the trigger's rect by Menu.vue (same logic as ChoiceField's popover).
+   The wrapper is a pointer-events-none full-screen placeholder. */
+.menu-pop { position: fixed; inset: 0; z-index: 62; pointer-events: none; }
+.menu-panel {
+  position: fixed;
+  z-index: 63;
+  pointer-events: auto;
+  min-width: 200px;
+  max-width: min(340px, calc(100vw - 24px));
+  max-height: min(440px, calc(100dvh - 16px));
+  overflow-y: auto;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  box-shadow: var(--menu-sh);
+  padding: 6px;
+  animation: menuIn .16s ease;
+}
+@keyframes menuIn { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
+/* Mobile: the sheet heading (desktop popovers have no heading). */
+.menu-head { display: none; }
+
+/* Menu items (v1): icon + label (+ small sub). */
+.mi {
+  width: 100%; display: flex; align-items: center; gap: 12px;
+  min-height: 40px; padding: 6px 10px;
+  border: 0; border-radius: 8px; background: none;
+  text-align: left; font-size: 14px; color: var(--ink); font-family: inherit;
+}
+/* :not(:disabled) so the global button:hover (orange) can't win the row. */
+.mi:hover:not(:disabled), .mi:focus-visible { background: var(--hover); color: var(--ink); outline: none; }
+.mi > svg { width: 17px; height: 17px; flex-shrink: 0; color: var(--ink-2); }
+.mi .tx { flex: 1; min-width: 0; }
+.mi .tx small { display: block; font-size: 12.5px; color: var(--ink-2); line-height: 1.35; overflow-wrap: anywhere; }
+.mi.bad, .mi.bad > svg, .mi.bad:hover { color: var(--danger); }
+.mi[aria-checked="true"] { font-weight: 600; }
+.mi > svg.ck-i { color: var(--accent-2); }
+.mg + .mg { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.mt { padding: 6px 10px 4px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+
+/* ============ CHAT ============ */
+.chat-scroll {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+  /* The stick logic attributes any scrollTop DECREASE to the user. Browser
+     scroll-anchoring can move scrollTop on reflow (font load, content above
+     changing) without any gesture — that misreads as "scrolled up" and
+     breaks the stick (e2e caught it: brk=snap-down with zero user input).
+     With anchoring off, only gestures and our own snaps move the position. */
+  overflow-anchor: none;
+}
+.chat-scroll::-webkit-scrollbar { width: 10px; }
+.chat-scroll::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border-radius: 8px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+
+/* --- empty state --- */
+/* Kit 04: the hat receives, static (the hat never animates). */
+.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px 24px; min-height: 0; }
+.empty-hat img { width: 120px; height: 120px; }
+.greet { font: 500 var(--clea-size-display) / 1.05 var(--clea-font-brand); letter-spacing: -.01em; font-variation-settings: 'SOFT' 0, 'WONK' 0; margin: 16px 0 0; }
+.greet .mask { display: inline-block; overflow: hidden; vertical-align: bottom; }
+.greet .mask-in { display: inline-block; transform: translateY(112%); animation: rise .85s .15s cubic-bezier(.2, .65, .2, 1) forwards; }
+@keyframes rise { to { transform: none; } }
+.empty .sub { font-size: 15px; color: var(--ink-2); margin: 8px 0 0; opacity: 0; animation: fadeUp .6s .5s ease forwards; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* --- messages --- */
+@keyframes msgIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+/* The bottom padding keeps the last row clear of the composer. */
+.chat-inner { width: 100%; max-width: 760px; margin: 0 auto; padding: 30px 20px 60px; }
+.msg { margin-bottom: 28px; animation: msgIn .35s ease both; }
+/* User message: a column — the bubble, then the actions row (C5),
+   right-aligned, like the assistant's. */
+.msg.u { display: flex; flex-direction: column; align-items: flex-end; }
+.msg.u .bubble {
+  max-width: 82%;
+  background: var(--clea-code-bg);
+  padding: 12px 16px;
+  border-radius: 20px;
+  font-size: var(--clea-size-body);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+/* C6: the edit box of the mockup (.ed) replaces the bubble; the buttons
+   keep the house .btn look on top of the global button rule. */
+.ed { width: 100%; padding: 12px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--bg-raised); }
+.ed:focus-within { border-color: var(--ink-3); box-shadow: 0 0 0 3px var(--accent-soft); }
+.ed textarea { display: block; width: 100%; min-height: 72px; max-height: 50vh; field-sizing: content; padding: 4px 6px; border: 0; border-radius: 0; background: none; resize: none; font-size: var(--clea-size-body); line-height: 1.5; }
+.ed textarea:focus { outline: none; box-shadow: none; }
+.ed .f { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 8px; }
+.ed .f p { flex: 1 1 200px; margin: 0 6px; font-size: 13px; color: var(--danger); }
+.ed .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 0 16px; font-size: var(--clea-size-ui); font-weight: 600; background: transparent; white-space: nowrap; }
+.ed .btn.cta { background: var(--cta); border-color: var(--cta); color: var(--clea-on-identity); }
+.ed .btn.cta:hover:not(:disabled) { background: var(--cta-h); border-color: var(--cta-h); color: var(--clea-on-identity); }
+
+/* C5: no avatar column — the answer starts at the thread's left edge;
+   the star lives in the last answer's actions row. */
+.msg.a { min-width: 0; }
+.a-main { min-width: 0; }
+
+/* Reasoning ("thinking") — flat: a soft pulsing line while it streams,
+   a text toggle once the answer starts. */
+/* C4: one line per tool the assistant ran this turn. Deliberately quiet:
+   it is context, not content. */
+.tool-activity {
+  color: var(--ink-3);
+  font-size: 12.5px;
+  margin-bottom: 8px;
+}
+/* C7b: the tool line's item list and its entry link (mockup .lnd ul / .lnd
+   .link, over the base .link). The line itself is the house FoldableLine. */
+.lnd ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.lnd .link {
+  border: 0;
+  background: none;
+  padding: 5px 8px;
+  margin: 0 -8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--accent-2);
+  white-space: normal;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+}
+.lnd .link:hover { text-decoration-color: currentColor; }
+@media (max-width: 720px) { .lnd .link { padding: 11px 8px; } }
+
+/* Status indicator (kit 04): quill 20px in identity, label italic in
+   accent, fixed color, no text animation. */
+.wt { display: flex; align-items: center; gap: 11px; min-height: 34px; font: italic 400 var(--clea-size-status) / 1.4 var(--clea-font-text); color: var(--clea-accent); }
+.wt .clea-motion { color: var(--clea-identity); }
+.clea-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  margin-top: 8px;
+  color: var(--clea-identity);
+}
+.clea-motion {
+  display: block;
+  flex: none;
+  overflow: visible;
+  pointer-events: none;
+  user-select: none;
+}
+.clea-flying {
+  position: fixed;
+  z-index: 100;
+  pointer-events: none;
+  margin: 0;
+  transform-origin: 0 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .clea-motion, .clea-motion * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* The paraphe (kit 04): 17px micro quill at the logical end of the
+   last line, 78% opacity, decorative. */
+.clea-prose :is(p, li):has(> .clea-paraph) { position: relative; }
+.clea-prose :is(p, li).clea-extra-line { padding-block-end: 1lh; }
+.clea-paraph {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: calc((1lh - 17px) / 2);
+  inline-size: 17px;
+  block-size: 17px;
+  opacity: .78;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+.clea-paraph img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+.clea-paraph[data-hidden] { visibility: hidden; }
+.errb { display: grid; gap: 4px; max-width: 560px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); border-radius: 13px; }
+.errb b { font-size: 14.5px; }
+.errb p { margin: 0; font-size: 14px; color: var(--ink-2); }
+.errb .br { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* The mockup .btn base + the .errb 38px height, self-contained (the
+   house has no generic .btn); the border is the global button's. */
+.errb .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 0 16px; border: 1px solid var(--line-2); border-radius: 10px; font-size: var(--clea-size-ui); font-weight: 600; background: transparent; white-space: nowrap; }
+/* mockup .btn.flat — the quiet second action. */
+.errb .btn.flat { border-color: transparent; color: var(--ink-2); }
+.errb .btn.flat:hover:not(:disabled) { background: var(--hover); border-color: transparent; color: var(--ink); }
+.errb code { font-family: var(--font-mono); font-size: 12.5px; overflow-wrap: anywhere; }
+.stp { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13.5px; color: var(--ink-2); }
+.stp .link { border: 0; background: none; padding: 6px 8px; margin: -6px -8px; font-size: inherit; font-weight: 600; color: var(--accent-2); white-space: nowrap; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
+.stp .link:hover { text-decoration-color: currentColor; }
+@media (max-width: 720px) { .errb .btn { min-height: 44px; flex: 1; font-size: 15px; } }
+/* C5: message actions (mockup chat.html .ma / .star / .bub.long).
+   Hover devices hide the actions of OLDER answers and of user messages;
+   the last answer's stay out, and touch screens hide nothing. */
+.ma { display: flex; align-items: center; gap: 0; margin: 4px 0 -6px -10px; min-height: 36px; color: var(--ink-2); }
+.msg.u .ma { margin: 2px -8px -8px 0; }
+.ma .icon-btn { width: 36px; height: 36px; }
+.ma .icon-btn svg { width: 17px; height: 17px; }
+/* Sync V2 (chat-branches.html): the branch navigator is PART of the action row
+   and never hides — the hover rule hides the row's other children. */
+.brn { display: inline-flex; align-items: center; }
+.brn .bn { min-width: 30px; text-align: center; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.ma .brn .icon-btn svg { width: 15px; height: 15px; }
+@media (hover: hover) {
+  /* .last (the last answer) is never hidden; the hiding rule must not
+     out-specific .msg:hover .ma > :not(.brn) below it. */
+  .msg:not(.last) .ma > :not(.brn), .msg.u .ma > :not(.brn) { opacity: 0; transition: opacity .12s; }
+  .msg:hover .ma > :not(.brn), .msg:focus-within .ma > :not(.brn), .msg .ma:has(.menu.open) > :not(.brn) { opacity: 1; }
+}
+/* C5: answers start at the thread's left edge (no avatar column), so the
+   reading width is capped like the mockup — long answers wrap at 68ch
+   instead of running the full 780px. */
+.msg .markdown > :is(p, ul, ol, blockquote, h1, h2, h3, h4) { max-width: 68ch; }
+/* C5: a long pasted message folds under a fade, "Show all" / "Show less". */
+.bubble.long:not(.all) .btx { max-height: 250px; overflow: hidden; -webkit-mask: linear-gradient(#000 75%, transparent); mask: linear-gradient(#000 75%, transparent); }
+.bubble .link { display: block; border: 0; background: none; padding: 6px 8px; margin: 4px -8px -4px; font-size: 13.5px; font-weight: 600; color: var(--accent-2); cursor: pointer; white-space: nowrap; }
+/* --- markdown (model output) ---
+   Typography comes from .clea-prose (styles/typography.css, designer
+   doc): body 17px/1.5, Fraunces H1/H2, em-based spacing. Only layout
+   extras live here (width cap, task boxes, images, code card). */
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+/* Task list items: the box sits in the list indent, text after it. */
+.markdown li:has(> .tbox), .markdown li:has(> p > .tbox) { list-style: none; margin-left: -24px; padding-left: 26px; position: relative; }
+.tbox { position: absolute; left: 0; top: .32em; width: 16px; height: 16px; border: 1.5px solid var(--ink-3); border-radius: 5px; }
+.tbox.on { background: var(--cta); border-color: var(--cta); }
+.tbox.on::after { content: ''; position: absolute; left: 4px; top: 1px; width: 5px; height: 9px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg) scale(.85); }
+/* Images (C3): data: images at once; remote ones are a dashed card
+   until confirmed (nothing loads before the click). */
+/* Not the paraphe's quill: .clea-paraph img sizes itself to its box. */
+.markdown img:not(.clea-paraph img) { display: block; max-width: 100%; height: auto; margin: 4px 0 6px; border-radius: 10px; }
+.markdown .imgcap { display: block; font-size: var(--clea-size-caption); color: var(--clea-text-muted); margin-bottom: 14px; }
+.markdown .rimg { display: block; margin: 4px 0 16px; }
+.markdown .rimg button { width: 100%; max-width: 440px; display: flex; gap: 12px; align-items: center; min-height: 64px; padding: 10px 14px; text-align: left; border: 1px dashed var(--line-2); border-radius: 11px; background: none; }
+.markdown .rimg button:hover:not(:disabled) { border-color: var(--accent-2); }
+.markdown .rimg button > svg { width: 22px; height: 22px; flex-shrink: 0; color: var(--ink-2); }
+.markdown .rimg b { display: block; font-size: var(--clea-size-ui); font-weight: 600; line-height: 1.35; }
+.markdown .rimg small { display: block; font-size: var(--clea-size-caption); line-height: 1.35; color: var(--clea-text-muted); }
+/* The confirm dialog's full address (C3): mono, wraps, capped. */
+.url { display: block; padding: 10px 12px; border-radius: 10px; background: var(--bg-bubble); font-family: var(--clea-font-mono); font-size: 0.88em; font-variant-ligatures: none; overflow-wrap: anywhere; max-height: 140px; overflow-y: auto; margin: 0 0 14px; }
+/* Tables scroll inside their own region (built after sanitizing, C1).
+   Type comes from .clea-prose; only the width floor and cell floor stay. */
+.markdown .tw { overflow-x: auto; margin: 0 0 15px; }
+.markdown table { min-width: min(100%, 420px); }
+.markdown th, .markdown td { vertical-align: top; }
+.markdown th { white-space: nowrap; }
+.markdown td { min-width: 90px; }
+/* clip (not hidden) so the sticky header can still pin against the
+   chat scroller. */
+.markdown .codeblock { margin: 14px 0 16px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 11px; overflow: clip; }
+/* Sticks to the top of the chat viewport while a long block scrolls
+   past, so the copy button stays reachable. */
+.cb-head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 2px 16px; background: var(--code-bg); font-size: 12.5px; color: var(--clea-text-muted); }
+.cb-head > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cb-copy { width: 40px; height: 40px; padding: 0; border: 0; background: none; border-radius: 8px; display: grid; place-items: center; color: var(--clea-text-muted); }
+.cb-copy:hover:not(:disabled) { color: var(--clea-text); background: var(--hover); }
+.cb-copy svg { width: 16px; height: 16px; }
+.codeblock pre { margin: 0; padding: 0 16px 16px; overflow-x: auto; }
+.codeblock code { font-family: var(--clea-font-mono); overflow-wrap: normal; white-space: pre; }
+/* highlight.js: palette tones only (designer doc). Code blocks sit on
+   --clea-code-bg in both themes, so the syntax is text-first: keywords
+   in identity, strings in accent, comments muted italic, the rest text. */
+.hljs-comment, .hljs-quote { color: var(--clea-text-muted); font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-meta .hljs-keyword, .hljs-doctag { color: var(--clea-identity); }
+.hljs-string, .hljs-regexp, .hljs-addition { color: var(--clea-accent); }
+.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet { color: var(--clea-text); }
+.hljs-title, .hljs-section, .hljs-selector-id { color: var(--clea-text); }
+.hljs-built_in, .hljs-type, .hljs-selector-class, .hljs-tag, .hljs-name { color: var(--clea-identity); }
+.hljs-attr, .hljs-attribute, .hljs-variable, .hljs-template-variable, .hljs-property { color: var(--clea-text); }
+.hljs-meta { color: var(--clea-text-muted); }
+.hljs-deletion { color: var(--clea-accent); }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 600; }
+/* Formulas (Temml, unit C1): rendered after sanitizing, never from the model. */
+.mth { overflow-wrap: normal; }
+.mth math { font-family: 'STIX Two Math', 'Cambria Math', math; font-size: 1.08em; }
+.mth.block { display: block; margin: 4px 0 16px; padding: 8px 0; overflow-x: auto; overflow-y: hidden; }
+.mth.block math { font-size: 1.15em; min-width: max-content; }
+.mth.bad { font-family: var(--font-mono); font-size: .88em; color: var(--danger); }
+
+/* Previews of closed blocks (unit C4): the mockup's .pvt / .pv* lines,
+   same class names — the style tests compare them. */
+.pvt { display: flex; gap: 2px; margin-right: 4px; }
+.pvt button { min-height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; font-size: 12.5px; font-weight: 600; color: var(--clea-text-muted); }
+.pvt button:hover:not(:disabled) { color: var(--clea-text); }
+.pvt button[aria-pressed="true"] { background: var(--accent-soft); color: var(--clea-text); }
+.pv { background: var(--bg-raised); color: var(--ink); }
+.pv-md, .pv-csv { padding: 16px; overflow-x: auto; max-height: 460px; overflow-y: auto; }
+.pv-csv .tw { margin: 0; }
+.pv-svg { background: #fff; padding: 16px; display: grid; place-items: center; color: var(--clea-text); }
+.markdown .pv-svg img, .pv-svg img { margin: 0; border-radius: 0; width: auto; max-width: 100%; max-height: 420px; }
+.pv-html iframe { display: block; width: 100%; height: 320px; border: 0; background: #fff; color-scheme: light; }
+.pvn { margin: 0 !important; padding: 8px 16px; font-size: 12.5px; color: var(--ink-2); }
+.markdown .codeblock.pvon { border-color: var(--line-2); }
+@media (max-width: 720px) { .pvt button { min-height: 44px; } }
+
+/* ============ COMPOSER ============ */
+.composer-zone { padding: 6px 20px 12px; position: relative; }
+/* "jump to bottom" pill, floating over the composer while the user
+   reads up mid-stream (any upward scroll breaks the stick). */
+/* C9 (mockup .jump): round button, centered above the composer (the zone
+   is its anchor). */
+.jump-pill {
+  position: absolute;
+  top: -46px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--bg-raised);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  box-shadow: var(--menu-sh);
+  z-index: 5;
+}
+.jump-pill svg { width: 18px; height: 18px; transform: rotate(90deg); }
+.composer {
+  max-width: 760px;
+  margin: 0 auto;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  padding: 11px 12px 8px;
+  transition: border-color .2s, box-shadow .25s;
+}
+.composer:focus-within { border-color: var(--ink-3); box-shadow: 0 6px 22px rgba(38, 36, 30, .08); }
+html[data-theme="night"] .composer:focus-within { box-shadow: 0 6px 22px rgba(0, 0, 0, .35); }
+.composer-ta {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  resize: none;
+  outline: none;
+  font-size: var(--clea-size-body);
+  line-height: 1.5;
+  color: var(--clea-text);
+  padding: 4px 6px 8px;
+  max-height: 190px;
+  display: block;
+}
+/* Let the browser size the field to its content where it can (the JS
+ * watcher in ChatView is the fallback, and both are capped by max-height). */
+@supports (field-sizing: content) {
+  .composer-ta { field-sizing: content; }
+}
+.composer-ta::placeholder { color: var(--ink-3); }
+.comp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; }
+.cr-left, .cr-right { display: flex; align-items: center; gap: 4px; }
+
+/* C9 (mockup .send-btn): round, the CTA color only when it can send. */
+.send-btn {
+  width: 35px;
+  height: 35px;
+  border-radius: 50%;
+  background: var(--line-2);
+  color: var(--bg-raised);
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  cursor: not-allowed;
+}
+.send-btn svg { width: 17px; height: 17px; }
+.send-btn:not(:disabled) { background: var(--cta); color: var(--clea-on-identity); cursor: pointer; }
+.send-btn:not(:disabled):not(.stop):hover { background: var(--cta-h); color: var(--clea-on-identity); }
+.send-btn.stop { background: var(--ink); color: var(--bg); }
+.send-btn.stop svg { width: 24px; height: 24px; }
+
+/* Tools-off notice — a quiet dismissible strip under the topbar. */
+.tools-notice {
+  max-width: 760px;
+  margin: 10px auto 0;
+  padding: 7px 12px 7px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--bg-raised);
+  font-size: 12.5px;
+  color: var(--ink-2);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tools-notice span { flex: 1; }
+.tools-notice .icon-btn { padding: 2px; }
+
+/* Confidential strip (C5): always visible in that mode, above the composer.
+   v1: left-aligned, mask icon (the lock is retired). */
+.confidential-strip {
+  max-width: 760px;
+  margin: 0 auto 8px;
+  display: flex; gap: 8px; align-items: flex-start;
+  font-size: 13px; line-height: 1.45; color: var(--ink-2);
+  padding: 0 4px;
+}
+.confidential-strip svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 0; color: var(--accent-2); }
+
+/* C10: the compaction line's summary intro (mockup <p style="margin:0 0 8px">
+   — a class because the paragraph is slot content, compiled in ChatView's
+   scope where FoldableLine's scoped styles don't reach). */
+.cmp-intro { margin: 0 0 8px; }
+
+/* ============ RESPONSIVE (app breakpoint: 720px) ============ */
+@media (max-width: 720px) {
+  .composer-zone { padding: 6px 12px max(10px, env(safe-area-inset-bottom)); }
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 40;
+    width: min(330px, 88vw);
+    margin: 0 !important;
+    padding-top: env(safe-area-inset-top);
+    transform: translateX(-104%);
+    transition: transform .26s cubic-bezier(.3, .8, .3, 1);
+  }
+  .app:not(.side-collapsed) .sidebar { transform: none; box-shadow: 18px 0 48px rgba(20, 18, 14, .2); }
+  .scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    background: rgba(22, 21, 18, .42);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .3s;
+  }
+  .app:not(.side-collapsed) .scrim { opacity: 1; pointer-events: auto; }
+  .msg.u .bubble { max-width: 88%; font-size: 16px; }
+  /* C6: edit box of the mockup on a phone: 16px field, 44px full-width buttons. */
+  /* The mockup 720px .btn rule (font-size) applies inside .ed too. */
+  .ed .btn { min-height: 44px; flex: 1; font-size: 15px; }
+  .ed .f p { flex-basis: 100%; }
+  /* C5: 44px action buttons on a phone, as in the mockup. */
+  .ma { margin-left: -13px; }
+  .ma .icon-btn { width: 44px; height: 44px; }
+  .ma .icon-btn svg { width: 18px; height: 18px; }
+  .msg.u .ma { margin: -4px -12px -20px 0; }
+  /* Unit C1: touch target, as in the mockup. Body text stays 17px
+     (kit 04: the reading size never drops below 17px). */
+  .cb-copy { width: 44px; height: 44px; }
+
+  /* v1 bars, phone sizes: big touch targets, wiki as an icon, the
+     collapsed-only buttons now shown (the sidebar starts hidden). */
+  .topbar { height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 4px 0; gap: 0; }
+  .app:not(.side-collapsed) .when-col, .when-col { display: grid; }
+  .ctx { padding: 4px 8px; }
+  .ctx b { font-size: 15px; }
+  .wk { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+  .wk span { display: none; }
+  .wk svg { width: 20px; height: 20px; }
+  /* Mockup 720px .btn / .sb-new .btn: 48px, 15px text. */
+  .sb-new .btn { min-height: 48px; font-size: var(--clea-size-ui); }
+  .sb-new .lock { width: 48px; }
+  .it .go { min-height: 46px; font-size: 15px; }
+  .it .sub { width: 44px; height: 44px; opacity: 1; margin: 0; }
+  .it .sub svg { width: 18px; height: 18px; }
+  .find input { min-height: 46px; font-size: 16px; }
+  .find .icon-btn { width: 44px; height: 44px; margin-top: -22px; right: 0; }
+  .icon-btn { width: 44px; height: 44px; }
+  .sb-t { font-size: 13px; }
+  .mi { min-height: 52px; font-size: 16px; gap: 14px; }
+  .mi > svg { width: 20px; height: 20px; }
+  .mi .tx small { font-size: 13.5px; }
+  .menu-head { display: block; margin: 0 0 12px; padding: 0 10px; font-family: var(--font-display); font-weight: 600; font-size: 18px; letter-spacing: -.01em; }
+  .menu-head:focus { outline: none; }
+  .pr-row .mi { min-height: 48px; }
+  .pr-row .mi .wi-ico { width: 28px; height: 28px; }
+  .pr-row .mi .wi-ico svg { width: 14px; height: 14px; }
+  .mdl { min-height: 44px; font-size: 14.5px; margin: -4px 0; }
+  .send-btn { width: 44px; height: 44px; flex-shrink: 0; }
+  .jump-pill { width: 44px; height: 44px; top: -52px; }
+  .modal input[type="text"] { min-height: 48px; font-size: 16px; }
+}
+/* Touch screens have no hover: row actions are always visible. */
+@media (hover: none) { .it .sub { opacity: 1; } }
+/* Under 360px the topbar runs out of room: no chevron, no "+". */
+@media (max-width: 360px) { .ctx > svg, .icon-btn.new-conversation-top { display: none !important; } }
+
+/* ============ WIKI (W1, e2e/mockups/wiki.html) ============ */
+/* Header: the house .topbar (v1 bars) + the mockup .w-head deltas. */
+.w-head .tt { display: grid; min-width: 0; padding: 0 6px; }
+.w-head h1 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; }
+.w-head small { display: flex; align-items: center; gap: 6px; font-size: 12.5px; line-height: 1.35; color: var(--ink-2); min-width: 0; }
+.w-head small .wi-ico { width: 16px; height: 16px; }
+.w-head small .wi-ico svg { width: 8px; height: 8px; }
+/* The disclosure (DisclosureFacts, in the SettingsPanel sync card
+   and the WebSearchCard): one .disc / .acts here, not per card. The
+   .btn below sizes its buttons; the border is the global button's. */
+.disc {
+  padding: 16px var(--row-x);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  margin: 0;
+  background: var(--bg-side);
+}
+.acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+/* The mockup's generic .btn (the house had none; the .ed / .errb /
+   .sb-new variants above it keep their own look); the border is the
+   global button's. */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px;
+  padding: 0 16px; border-radius: 10px; font-size: var(--clea-size-ui); font-weight: 600; line-height: 1.35; background: transparent; white-space: nowrap; flex-shrink: 0; }
+.btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+.btn.cta { background: var(--cta); border-color: var(--cta); color: var(--clea-on-identity); }
+.btn.cta:hover:not(:disabled) { background: var(--cta-h); border-color: var(--cta-h); color: var(--clea-on-identity); }
+/* List column (the doc pane, .w-doc, is W2). */
+.w-cols { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--line); }
+.w-list { width: 324px; flex-shrink: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); min-height: 0; }
+.w-tools { padding: 12px 12px 10px; display: grid; gap: 10px; }
+.w-tools .find { margin: 0; }
+.w-tools .find input { background: var(--bg-raised); border-color: var(--line-2); }
+/* Beats the Segments scoped .seg-btn: the mockup .w-tools .seg button. */
+.w-tools .seg button { min-height: 34px; font-size: 13px; }
+.w-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 20px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.we { width: 100%; display: flex; gap: 11px; align-items: flex-start; padding: 11px 10px; border: 0; border-radius: 10px; background: none; text-align: left; }
+.we:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.we[aria-current] { background: var(--bg-bubble); }
+html[data-theme="night"] .we[aria-current] { background: var(--bg-raised); }
+.we .tx { flex: 1; min-width: 0; }
+.we b { display: block; font-size: 14.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.we .sn { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px;
+  font-size: 13px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
+.we .mt2 { display: block; margin-top: 4px; font-size: 12.5px; color: var(--ink-2); }
+.w-note { margin: 12px 10px; font-size: 13px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; }
+.w-note .dot.warn { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; border: 2px solid var(--warn); }
+/* Namespace icon (ProjectIcon): folder = project, star = Clea (root). */
+.wi-ico { width: 22px; height: 22px; flex-shrink: 0; display: grid; place-items: center; color: var(--ink-3);
+  border: 1px solid var(--line-2); border-radius: 999px; }
+.wi-ico svg { width: 11px; height: 11px; }
+.wi-ico .wi-quill { width: 16px; height: 16px; }
+.wi-ico.home { color: var(--accent-2); border-color: color-mix(in srgb, var(--clea-identity) 40%, transparent); }
+/* Doc pane (W2): read mode is the mockup's .w-doc; the phone-only back
+   button is .only-m (the mockup's, no house equivalent). */
+.w-doc { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; position: relative; }
+.only-m { display: none !important; }
+.d-bar { flex-shrink: 0; display: flex; align-items: center; gap: 6px; min-height: 56px; padding: 6px 20px 6px 32px; }
+.d-bar .sp { flex: 1; }
+.d-bar .btn { min-height: 38px; }
+.d-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 32px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.d-in { max-width: 720px; padding-block: 8px 64px; }
+.d-title { margin: 0; font: 500 var(--clea-size-title-1) / 1.25 var(--clea-font-brand); font-variation-settings: 'SOFT' 0, 'WONK' 0; letter-spacing: -.015em; text-wrap: balance; overflow-wrap: anywhere; outline: none; }
+.d-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 12px 0 0; font-size: 13px; color: var(--ink-2); }
+.d-meta .wi-ico { width: 20px; height: 20px; }
+.d-meta > span { display: inline-flex; gap: 7px; align-items: center; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+.tags li { padding: 2px 9px; border-radius: 7px; background: var(--bg-bubble); font-size: 12.5px; color: var(--ink-2); }
+.d-body { margin-top: 26px; }
+.d-none { flex: 1; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; color: var(--ink-2); }
+.d-none p { margin: 0; max-width: 40ch; }
+/* W3: the shared foot (mockup .gs-foot, no grid-area — that belongs to
+   the settings layout) and the editor fields (renderEdit). */
+.gs-foot { position: relative; z-index: 1; display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+  padding: 12px 28px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg-side); }
+.gs-foot p { flex: 1; margin: 0; font-size: 13px; color: var(--ink-2); }
+.w-doc .gs-foot { padding: 12px 32px calc(12px + env(safe-area-inset-bottom)); }
+.w-doc input.e-title { width: 100%; padding: 6px 0; border: 0; border-bottom: 1px solid var(--line-2); background: none;
+  font-family: var(--font-display); font-size: 28px; font-weight: 600; letter-spacing: -.015em; border-radius: 0; }
+.w-doc input.e-title:focus { outline: none; box-shadow: none; border-color: var(--accent-2); }
+.e-title::placeholder { color: var(--ink-2); opacity: .7; }
+.e-row { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+.e-row .seg { flex: 1 1 220px; max-width: 300px; }
+.e-row .seg button { min-height: 36px; }
+.e-ta { display: block; width: 100%; min-height: 46vh; resize: none; overflow: hidden; field-sizing: content; padding: 14px 16px;
+  border: 1px solid var(--line-2); border-radius: 12px; background: var(--bg-raised); font-family: var(--font-mono); font-size: 13.5px; line-height: 1.65; }
+.e-ta:focus { outline: none; border-color: var(--ink-3); box-shadow: 0 0 0 3px var(--accent-soft); }
+/* Error line under a field (mockup .err; the house has no generic one). */
+.err { color: var(--danger); font-size: 13px; margin: 0 0 12px !important; }
+.err:empty { display: none; }
+/* W4: a version read under its banner (the mockup's .banner, below the
+   .d-bar); the buttons are the mockup's .btn over the global button. */
+.banner { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 10px 20px 10px 32px; background: var(--accent-soft); font-size: 13.5px; }
+.banner p { flex: 1; min-width: 180px; margin: 0; }
+.banner .btn { min-height: 38px; background: var(--bg-raised); }
+.banner .btn.cta { background: var(--cta); }
+/* W4: the revisions sheet rows (the mockup's .sheet .rev over the modal's
+   own 22px padding; the rows are the house .mi). */
+.modal .rev { margin: 0 -10px; }
+
+@media (min-width: 721px) and (max-width: 1080px) { .w-list { width: 270px; } }
+@media (max-width: 720px) {
+  .w-head { padding-left: 4px; padding-right: 8px; }
+  .w-head .btn { min-height: 44px; min-width: 44px; padding: 0; border-color: transparent; font-size: 15px; }
+  .w-head .btn span { display: none; }
+  .w-head .btn svg { width: 20px; height: 20px; }
+  .w-list { width: 100%; border: 0; }
+  .w-tools { padding: 12px 16px 10px; }
+  .w-tools .seg button { min-height: 42px; font-size: 14px; }
+  .w-scroll { padding: 0 8px 32px; }
+  .we { padding: 13px 8px 13px 10px; }
+  .we b { font-size: 16px; }
+  .we .sn { font-size: 14px; }
+  .we .mt2 { font-size: 13px; }
+  /* One pane at a time: the document hides the list; the .d-bar back
+     button (.only-m) brings it back. */
+  .w-doc { display: none; }
+  .w-cols.in-doc .w-list { display: none; }
+  .w-cols.in-doc .w-doc { display: flex; }
+  /* The doc pane takes the whole screen: the header hides and the doc
+     bar sits at the top (mockup .main.doc-open). */
+  .main.doc-open .w-head { display: none; }
+  .main.doc-open .w-cols { border: 0; }
+  .only-m { display: grid !important; }
+  .d-bar { min-height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0 6px; border-bottom: 1px solid var(--line); }
+  .d-bar .btn { min-height: 44px; }
+  .d-scroll { padding: 0 16px; }
+  .d-in { padding-block: 20px 48px; }
+  /* The mockup 720px .btn rule (after the generic .btn above, so it wins). */
+  .btn { min-height: 48px; font-size: 15px; }
+  .acts { flex-direction: column-reverse; }
+  .acts .btn { width: 100%; font-size: var(--clea-size-ui); }
+  .banner { padding: 10px 16px; }
+  .banner .btn { flex: 1; min-height: 44px; }
+  .banner p { flex-basis: 100%; }
+  .w-doc input.e-title { font-size: 24px; }
+  .e-ta { font-size: 16px; min-height: 50vh; }
+  .e-row .seg { max-width: none; flex-basis: 100%; }
+  .e-row .seg button { min-height: 42px; }
+  .w-doc .gs-foot { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .w-doc .gs-foot p { display: none; }
+  .w-doc .gs-foot .btn { flex: 1; }
+}
+
+/* ============ REDUCED MOTION ============ */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001s !important;
+    animation-delay: 0s !important;
+    transition-duration: .001s !important;
+  }
+  .greet .mask-in, .empty .sub { transform: none; opacity: 1; }
+}

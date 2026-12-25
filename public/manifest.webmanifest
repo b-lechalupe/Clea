@@ -1,0 +1,25 @@
+{
+  "name": "Clea",
+  "short_name": "Clea",
+  "description": "100% client-side chat UI for OpenAI-compatible endpoints.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#EFEBE3",
+  "theme_color": "#EFEBE3",
+  "icons": [
+    {
+      "src": "/brand/app-papier-sur-jardin-1024.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/app-papier-sur-jardin-masquable-1024.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

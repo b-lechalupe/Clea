@@ -1,0 +1,70 @@
+{
+  "name": "clea",
+  "version": "0.1.0",
+  "description": "Clea — 100% client-side chat UI for OpenAI-compatible endpoints.",
+  "author": "Benjamin Lechalupé",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/b-lechalupe/clea.git"
+  },
+  "homepage": "https://github.com/b-lechalupe/clea",
+  "bugs": {
+    "url": "https://github.com/b-lechalupe/clea/issues"
+  },
+  "keywords": [
+    "chat",
+    "llm",
+    "self-hosted",
+    "privacy",
+    "llama.cpp",
+    "ollama",
+    "assistant",
+    "ai",
+    "llm-ui",
+    "llm-webui",
+    "ollama-ui",
+    "ollama-webui",
+    "agent"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test:unit": "node --test tests/*.test.ts",
+    "test:e2e": "playwright test --config e2e/playwright.config.ts",
+    "sbom": "cyclonedx-npm --omit dev --output-file sbom.json",
+    "licenses:check": "npm run sbom --silent && node scripts/check-licenses.mjs sbom.json"
+  },
+  "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.2",
+    "@fontsource-variable/newsreader": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "dexie": "^4.0.8",
+    "dompurify": "^3.5.2",
+    "highlight.js": "11.11.1",
+    "js-sha256": "^1.0.0",
+    "jsqr": "^1.4.0",
+    "marked": "^18.1.1",
+    "pinia": "^4.1.0",
+    "qrcode": "^1.5.4",
+    "temml": "0.10.34",
+    "vue": "^3.5.17"
+  },
+  "devDependencies": {
+    "@cyclonedx/cyclonedx-npm": "^7.0.1",
+    "@playwright/test": "^1.54.0",
+    "@types/qrcode": "^1.5.6",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "fake-indexeddb": "^6.2.7",
+    "typescript": "^5.8.3",
+    "vite": "^8.4.6",
+    "vue-tsc": "^3.0.0",
+    "ws": "^8.23.4"
+  }
+}

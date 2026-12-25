@@ -1,0 +1,38 @@
+name: Release
+
+# Triggered by pushing a version tag, e.g. `git tag v0.1.0 && git push origin v0.1.0`.
+# The test suite itself runs in ci.yml on the same push; this workflow only
+# builds dist/ and publishes it as ready-to-serve archives.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: npm ci
+      - run: npm run licenses:check
+      - run: npm run build
+      - name: Package dist/
+        run: |
+          cd dist
+          zip -r "../clea-${GITHUB_REF_NAME}-web-build.zip" .
+          tar -cJf "../clea-${GITHUB_REF_NAME}-web-build.tar.xz" .
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME"
+          "clea-${GITHUB_REF_NAME}-web-build.zip"
+          "clea-${GITHUB_REF_NAME}-web-build.tar.xz"
+          --title "$GITHUB_REF_NAME"
+          --generate-notes

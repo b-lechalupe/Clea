@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 256 256"
+    width="32" height="32"
+    role="img" aria-label="Clea — plume B">
+    <title>Clea — plume B</title>
+    <g transform="translate(16.045120432645056 247) scale(1.6949255904014873)"><g transform="rotate(-25)">
+    
+    <defs>
+      <mask id="quill-20"
+            maskUnits="userSpaceOnUse"
+            x="-40" y="-150"
+            width="300" height="235">
+        <rect x="-40" y="-150"
+              width="300" height="235"
+              fill="white"/>
+
+        <path d="
+    M 10,-7
+    C 47,-46 104,-76 164,-72
+    C 106,-69 52,-39 15,-5 Z"
+              fill="black" stroke="black"
+              stroke-width="1.4"
+              stroke-linejoin="round"/>
+
+        
+          <path d="
+    M 62,-77
+    Q 58,-66 54,-57
+    Q 62,-64 69,-71
+    L 69,-80 Z
+
+    M 139,-40
+    L 148,-56
+    Q 141,-51 130,-45
+    L 129,-38 Z"
+                fill="black"
+                stroke="black"
+                stroke-width="0.6"
+                stroke-linejoin="round"/>
+        
+      </mask>
+    </defs>
+
+    <path d="
+    M 0,0
+    L 4,-11
+    L 32,-35
+    C 36,-51 47,-65 63,-75
+    L 59,-62
+    C 73,-79 90,-89 110,-90
+    L 101,-82
+    C 127,-91 151,-82 180,-71
+    C 169,-54 151,-44 133,-43
+    L 140,-50
+    C 125,-45 111,-44 96,-44
+    L 102,-49
+    C 78,-45 55,-36 38,-26
+    L 12,-2 Z"
+          fill="#3F5B3A" mask="url(#quill-20)"/>
+  </g></g>
+  </svg>

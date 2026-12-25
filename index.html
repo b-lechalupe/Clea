@@ -1,0 +1,38 @@
+<!doctype html>
+<!--
+  Clea — application entry point.
+  The whole app boots from src/main.ts; this file only provides the root
+  element and global defaults.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      interactive-widget=resizes-content (Chromium/Android): the software
+      keyboard shrinks the layout viewport instead of covering the page, so
+      100dvh follows it and the composer sits above the keyboard. iOS Safari
+      ignores it — ChatLayout measures window.visualViewport for that.
+      viewport-fit=cover lets the safe-area insets (home indicator) be read.
+    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content, viewport-fit=cover" />
+    <title>Clea</title>
+    <!-- Kit d'identité 04: the quill alone (no ink drop), day variant,
+         static. SVG for modern browsers, the multi-resolution ICO as
+         fallback; both are committed in public/brand. -->
+    <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg" />
+    <link rel="icon" href="/brand/favicon.ico" sizes="any" />
+    <!-- Web manifest (kit 04 hat icons, papier-sur-jardin). Metadata
+         only: installation aid, no service worker. Ignored by a
+         future Tauri shell, which uses its own icon config. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#EFEBE3" />
+    <!-- Fonts are self-hosted via Fontsource (src/styles/typography.css):
+         no third-party request at startup, and the app still renders
+         offline. font-display: swap covers first paint; a preload link
+         cannot name the Vite-hashed asset, so none is emitted. -->
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

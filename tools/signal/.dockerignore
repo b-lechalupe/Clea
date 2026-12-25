@@ -1,0 +1,4 @@
+# Build context is tools/signal/ itself: the image ships only the
+# relay. Everything else is excluded, whatever is added here later.
+*
+!index.mjs

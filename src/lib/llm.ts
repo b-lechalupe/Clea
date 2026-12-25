@@ -1,0 +1,131 @@
+// Client for the user-configured OpenAI-compatible endpoint.
+//
+// The whole app speaks to exactly this endpoint (plus an optional separate
+// embeddings endpoint). No other network traffic exists.
+//
+// URL conventions:
+// - The user gives one full base URL (host + port, e.g.
+//   "http://localhost:12434") in the settings gate.
+// - We call OpenAI-style paths on it. If the URL already ends in `/v1`
+//   we append `/models` etc. directly; otherwise we prepend `/v1`
+//   (standard OpenAI layout, also what llama-swap exposes).
+
+import { t } from './i18n.ts'
+
+/**
+ * Shape of one entry of the `GET /models` response.
+ *
+ * The OpenAI spec defines only: id, object, created, owned_by,
+ * shutdown_date. Routers such as llama-swap add extra fields
+ * (e.g. `capabilities.function_calling`, `status.value`). Policy: extra
+ * fields are *optional hints, never requirements* — their absence must
+ * never block execution (seefor the runtime fallback).
+ */
+export interface ModelInfo {
+  id: string
+  // Kept loose on purpose: implementations add many extra fields.
+  [extra: string]: unknown
+}
+
+/**
+ * normalize the user-typed base URL. The user writes host *and* port in
+ * one field (e.g. "localhost:12434"); we make the scheme optional and
+ * strip trailing slashes.
+ */
+export function buildBaseUrl(url: string): string {
+  let base = url.trim()
+  if (!/^https?:\/\//i.test(base)) base = 'http://' + base // be kind: scheme is optional
+  return base.replace(/\/+$/, '')
+}
+
+/** Return the URL of `GET /models` for a base (handles a trailing /v1). */
+function modelsUrl(base: string): string {
+  const hasV1 = /\/v1\/?$/.test(base)
+  return (hasV1 ? base : base + '/v1') + '/models'
+}
+
+/**
+ * The browser blocks "mixed content": an HTTPS page may not call a plain
+ * HTTP server. Fail fast with an actionable message instead of the
+ * opaque network error.
+ */
+export function isMixedContent(base: string, pageProtocol: string): boolean {
+  if (pageProtocol !== 'https:') return false
+  const url = new URL(buildBaseUrl(base)) // also normalizes case + missing scheme
+  if (url.protocol !== 'http:') return false
+  const host = url.hostname
+  // Chrome and Firefox treat loopback as trustworthy: the app served over
+  // HTTPS calling llama.cpp on http://localhost:12434 is the main setup,
+  // not mixed content.
+  return !(host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' || host.startsWith('127.'))
+}
+
+export function assertNotMixedContent(base: string): void {
+  if (typeof window !== 'undefined' && isMixedContent(base, window.location.protocol)) {
+    throw new Error(t('error.mixedContent'))
+  }
+}
+
+function authHeaders(apiKey: string): Record<string, string> {
+  const key = apiKey.trim()
+  return key ? { Authorization: `Bearer ${key}` } : {}
+}
+
+/**
+ * Human-friendly label for a model.
+ *
+ * The OpenAI spec guarantees only `id`; routers such as llama-swap or
+ * Ollama also expose a `name` meant for display. Use `name` when it is a
+ * non-empty string, fall back to the raw id otherwise.
+ */
+export function modelName(m: ModelInfo): string {
+  const name = m.name
+  if (typeof name === 'string' && name.trim() !== '') return name.trim()
+  return m.id
+}
+
+/**
+ * list the models an endpoint exposes.
+ * Throws Error with a short human-readable reason on failure.
+ */
+export async function listModels(base: string, apiKey: string): Promise<ModelInfo[]> {
+  assertNotMixedContent(base)
+  let response: Response
+  try {
+    response = await fetch(modelsUrl(base), { headers: authHeaders(apiKey) })
+  } catch (err) {
+    // Network-level failure (server down, DNS, CORS…).
+    throw new Error(`${err instanceof Error ? err.message : String(err)} (is the server running and reachable?)`)
+  }
+  if (!response.ok) {
+    throw new Error(`server answered ${response.status} ${response.statusText}`)
+  }
+  const body = (await response.json()) as { data?: ModelInfo[] }
+  return body.data ?? []
+}
+
+/**
+ * THE rule for "a model that can answer a conversation" — the chat and both
+ * settings show its rows, and only its rows (one model
+ * list). A model is a chat model when it is not an embeddings model AND it
+ * can produce text:
+ *   - llama-swap/Ollama advertise what a model *produces*;
+ *     `output_modalities: ["image"]` means it is a picture generator —
+ *     picking it in a chat does nothing.
+ *   - an embeddings model answers no conversation either (below).
+ * Both are hints, not guarantees: when a hint is absent we keep the model
+ * (a chat endpoint that says nothing is still a chat endpoint).
+ */
+export function isChatModel(m: ModelInfo): boolean {
+  if (isEmbeddingModel(m)) return false
+  const mods = (m.architecture as { output_modalities?: unknown } | undefined)?.output_modalities
+  if (!Array.isArray(mods) || mods.length === 0) return true
+  return mods.some((x) => x === 'text')
+}
+
+/** Same hint for the embedding picker: keep everything when nothing says so. */
+export function isEmbeddingModel(m: ModelInfo): boolean {
+  const type = String((m.architecture as { model_type?: unknown } | undefined)?.model_type ?? '')
+  if (type === 'embedding') return true
+  return /embed/i.test(m.id)
+}

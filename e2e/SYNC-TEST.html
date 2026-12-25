@@ -1,0 +1,248 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Clea — sync test harness</title>
+</head>
+<body>
+  <h1>Sync test harness</h1>
+  <p>
+    Not part of the app. Exposes the sync primitives on
+    <code>window.__sync</code> so the Playwright suite (m6-webrtc) can
+    drive two real browser contexts through a full WebRTC rendezvous.
+    Served by Vite dev only.
+  </p>
+
+  <script type="module">
+    import QRCode from 'qrcode'
+    import { createSignalClient } from '/src/lib/sync/signal'
+    import { openWebrtcChannel } from '/src/lib/sync/webrtc'
+    import { gzipCodec, runSessionV2 } from '/src/lib/sync/protocol-v2'
+    import { merge } from '/src/lib/sync/merge-v2'
+    import {
+      getDeviceId, defaultDeviceName, newPairingSecret, newRoomId, makeQrPayload, renderQr,
+      decodeQrFrame, setPendingSecret, savePairing, listPairings, removePairing,
+      proofSecretFor, makeProof, authenticateHello, getPendingSecret,
+    } from '/src/lib/sync/pairing'
+    import { applyV2 } from '/src/lib/sync/apply-v2'
+    import { captureV2 } from '/src/lib/sync/capture-v2'
+    import { db } from '/src/lib/db'
+    import { startSyncService, syncNow, syncStatus, readSyncLog, applySyncConfig } from '/src/lib/sync/orchestrator'
+
+    /** Resolve when the roster contains `peerId`. */
+    function waitForRoster(signal, peerId) {
+      if (signal.roster().includes(peerId)) return Promise.resolve()
+      return new Promise((resolve) => signal.onRoster((devices) => {
+        if (devices.includes(peerId)) resolve()
+      }))
+    }
+
+    /** Resolve with the first incoming call. */
+    function waitForIncoming(signal) {
+      return new Promise((resolve) => signal.onIncoming(resolve))
+    }
+
+    // Raw signal client for TURN-mint tests.
+    let testSignal = null
+
+    /** A spec's state as Sync V2 takes it: no local seq on messages, no
+     *  V1 settings object (shared settings sync from kv "shared"). */
+    function strip(s) {
+      return {
+        projects: s.projects ?? [],
+        conversations: s.conversations ?? [],
+        messages: (s.messages ?? []).map(({ seq, ...m }) => m),
+        wiki: s.wiki ?? [],
+        wikiRevisions: s.wikiRevisions ?? [],
+        tombstones: s.tombstones ?? {},
+      }
+    }
+
+    /** The state a device holds once it applied a changeset (in memory). */
+    function applied(s, c) {
+      const up = (rows, ups, del, key) => {
+        const m = new Map(rows.map((r) => [key(r), r]))
+        for (const k of del) m.delete(k)
+        for (const r of ups) m.set(key(r), r)
+        return [...m.values()]
+      }
+      return {
+        projects: up(s.projects, c.projects, c.deletes.projects, (r) => r.id),
+        conversations: up(s.conversations, c.conversations, c.deletes.conversations, (r) => r.id),
+        messages: up(s.messages, c.messages, c.deletes.messages, (r) => `${r.conversationId}|${r.mid}`),
+        wiki: up(s.wiki, c.wiki, c.deletes.wiki, (r) => r.id),
+        wikiRevisions: up(s.wikiRevisions, c.wikiRevisions, c.deletes.wikiRevisions, (r) => r.id),
+        tombstones: { ...s.tombstones, ...c.tombstones },
+      }
+    }
+
+    /** One V2 session over an open channel; returns the merged local state. */
+    async function session(snapshot, channel, self, auth) {
+      const local = strip(snapshot)
+      const result = await runSessionV2(local, channel, self, { codec: gzipCodec, ...auth })
+      const { changeset, report } = merge(local, result.peer, { now: Date.now() })
+      return { peer: result.peerInfo, report, snapshot: applied(local, changeset) }
+    }
+
+    window.__sync = {
+      /**
+       * Full rendezvous + sync session, driven from the test spec.
+       *
+       * args: { signalUrl, selfId, peerId, role: 'offerer'|'answerer', snapshot,
+       *         stunUrls?: string[] }
+       *   offerer: waits for peerId in the roster, calls it, offers.
+       *   answerer: waits for an incoming call, answers.
+       *   stunUrls: passed through to openWebrtcChannel; the spec uses
+       *     [] (same-host tests need only host candidates — keeps the
+       *     suite offline-capable).
+       * Returns { peer, report, snapshot } (the merged local state, Sync V2).
+       */
+      async runSession({ signalUrl, selfId, peerId, role, snapshot, stunUrls }) {
+        const signal = createSignalClient()
+        // Raw (non-service) harness session: one shared room for all
+        // harness clients so the room-scoped relay lets them see each
+        // other (the app service computes rooms from pairings instead).
+        await signal.connect(signalUrl, selfId, ['harness-room'])
+        try {
+          const channel =
+            role === 'offerer'
+              ? (async () => {
+                  await waitForRoster(signal, peerId)
+                  const sessionId = crypto.randomUUID()
+                  signal.call(peerId, sessionId)
+                  return openWebrtcChannel({ signal, peerDeviceId: peerId, sessionId, role: 'offerer', stunUrls })
+                })()
+              : (async () => {
+                  const { from, sessionId } = await waitForIncoming(signal)
+                  return openWebrtcChannel({ signal, peerDeviceId: from, sessionId, role: 'answerer', stunUrls })
+                })()
+          return await session(snapshot, await channel, { deviceId: selfId, deviceName: selfId }, {})
+        } finally {
+          signal.close()
+        }
+      },
+
+      // --- orchestration --------------------------------------------------
+      /** Seed this page's Dexie with a full snapshot (tests). */
+      seedDb: (snapshot) => window.__sync.seedV2(strip(snapshot)),
+      /** Apply a peer state the way the service does. */
+      apply: (snapshot) => applyV2(strip(snapshot), { now: Date.now() }),
+      /** Capture this page's Dexie state (what a session would send). */
+      readDb: () => captureV2(),
+      /** Sync V2: write rows as they are (parentMid included), no merge. */
+      async seedV2(state) {
+        await db.transaction('rw', [db.projects, db.conversations, db.messages, db.wiki, db.tombstones], async () => {
+          if (state.projects?.length) await db.projects.bulkPut(state.projects)
+          if (state.conversations?.length) await db.conversations.bulkPut(state.conversations)
+          if (state.messages?.length) await db.messages.bulkAdd(state.messages)
+          if (state.wiki?.length) await db.wiki.bulkPut(state.wiki)
+          for (const [key, ts] of Object.entries(state.tombstones ?? {})) await db.tombstones.put({ key, ts })
+        })
+      },
+      /** Sync V2: the raw rows of this page's Dexie. */
+      async readV2() {
+        return { conversations: await db.conversations.toArray(), messages: await db.messages.toArray() }
+      },
+      /** Raw kv "app" row — the device's OWN settings, secrets included. */
+      readApp: () => db.kv.get('app'),
+      /** Point the resident service at a self-hosted relay with no
+       *  STUN/TURN (same-host rendezvous on host candidates). */
+      configureSync: (relayUrl) => applySyncConfig({ mode: 'self', relayUrl, stunUrl: '', turnUrl: '' }),
+      /** Start the resident sync service (configureSync first). */
+      startService: () => startSyncService(),
+      /** Manual "sync now" (skips the initiator rule). */
+      syncNow: () => syncNow(),
+      /** Service state + local rendezvous log. */
+      async getSync() {
+        return { busy: syncStatus.busy, lastSyncAt: syncStatus.lastSyncAt, roster: syncStatus.roster, log: await readSyncLog(), connected: syncStatus.connected, relayError: syncStatus.relayError ?? null }
+      },
+
+      // --- pairing --------------------------------------------------------
+      /** This device's identity. */
+      async getDevice() {
+        const deviceId = await getDeviceId()
+        return { deviceId, name: defaultDeviceName(deviceId) }
+      },
+      /** Base side: mint a pending secret + ROOM + its QR payload. */
+      async startPairing(deviceId, name) {
+        const psk = newPairingSecret()
+        const room = newRoomId()
+        await setPendingSecret(psk, room)
+        return { psk, room, payload: makeQrPayload(deviceId, name, psk, room) }
+      },
+      /** Rover side: what a camera scan does (parse + store). */
+      async scanPairing(payloadText) {
+        const parsed = (() => { try { const o = JSON.parse(payloadText); return o } catch { return null } })()
+        if (!parsed) throw new Error('bad payload')
+        await savePairing(parsed.deviceId, parsed.name, parsed.psk, parsed.room)
+        return { peerDeviceId: parsed.deviceId }
+      },
+      /** Full encode -> pixels -> decode roundtrip (no camera needed). */
+      async qrRoundtrip(payloadText) {
+        const dataUrl = await renderQr(payloadText)
+        const img = new Image()
+        await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = dataUrl })
+        const canvas = document.createElement('canvas')
+        canvas.width = img.width
+        canvas.height = img.height
+        const ctx = canvas.getContext('2d')
+        ctx.drawImage(img, 0, 0)
+        return decodeQrFrame(ctx.getImageData(0, 0, canvas.width, canvas.height))
+      },
+      /** Connect a raw signal client (TURN mint tests). */
+      async connectSignal(url, id, rooms) {
+        testSignal?.close()
+        testSignal = createSignalClient()
+        await testSignal.connect(url, id, rooms)
+        return true
+      },
+      /** The relay-minted TURN credential, if any. */
+      signalTurn: () => testSignal?.turn() ?? null,
+      closeSignal: () => {
+        testSignal?.close()
+        testSignal = null
+      },
+
+      listPairings: () => listPairings(),
+      /** Tests: is the QR invitation still alive? (null once expired). */
+      pendingSecret: () => getPendingSecret(),
+      unpair: (peerDeviceId) => removePairing(peerDeviceId),
+      /** Direct pairing (tests): what scanPairing does without a camera. */
+      savePairing: (peerDeviceId, peerName, psk, room) => savePairing(peerDeviceId, peerName, psk, room),
+
+      /**
+       * Like runSession, but with pairing auth: the hello carries an
+       * HMAC proof and the peer's hello is verified (authenticateHello).
+       * args: runSession's args + sessionId.
+       */
+      async runAuthedSession({ signalUrl, selfId, peerId, role, snapshot, stunUrls, sessionId }) {
+        const signal = createSignalClient()
+        await signal.connect(signalUrl, selfId, ['harness-room'])
+        try {
+          const psk = await proofSecretFor(peerId)
+          const channel =
+            role === 'offerer'
+              ? (async () => {
+                  await waitForRoster(signal, peerId)
+                  signal.call(peerId, sessionId)
+                  return openWebrtcChannel({ signal, peerDeviceId: peerId, sessionId, role: 'offerer', stunUrls })
+                })()
+              : (async () => {
+                  const { from, sessionId: sid } = await waitForIncoming(signal)
+                  return openWebrtcChannel({ signal, peerDeviceId: from, sessionId: sid, role: 'answerer', stunUrls })
+                })()
+          const ch = await channel
+          return await session(snapshot, ch, { deviceId: selfId, deviceName: defaultDeviceName(selfId) }, {
+            // The proof is bound to the connection's DTLS fingerprints.
+            proof: psk ? makeProof(psk, sessionId, selfId, peerId, ch.binding ?? '') : undefined,
+            verifyProof: (peer) => authenticateHello(selfId, sessionId, peer, ch.binding ?? ''),
+          })
+        } finally {
+          signal.close()
+        }
+      },
+    }
+  </script>
+</body>
+</html>
