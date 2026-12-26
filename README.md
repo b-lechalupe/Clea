@@ -28,9 +28,19 @@ clearly what is sent, and to whom.
 
 ## Quickstart
 
+### From our instance
+
+If you just want to use Clea without overhead, the author hosts an
+instance for convenience:
+
+https://clea.space-pancake.net
+
+Open it, enter your model server's address, pick a model, and start
+chatting.
+
 ### Host it
 
-This is the easiest way to get started: download the v0.1.0 release,
+This is the safest and most private way to use Clea: download the latest release,
 uncompress it, and serve it with any HTTP server:
 
 ```bash
@@ -39,19 +49,6 @@ tar -xvf clea-v0.1.0-web-build.tar.xz
 python3 -m http.server -b 127.0.0.1 8080
 ```
 
-### From our instance
-
-The author hosts an instance for convenience:
-https://clea.space-pancake.net
-
-HTTPS is enabled, so your OpenAI endpoint also needs to be served
-behind HTTPS — except for a model on the same machine
-(`localhost` / `127.0.0.1`), which Chrome and Firefox treat as
-trustworthy (see below).
-
-Open it, enter your model server's address, pick a model, and start
-chatting.
-
 ### What your model server needs
 
 Clea runs in your browser and calls your server **directly** from there.
@@ -59,17 +56,12 @@ So the server must:
 
 - **speak the OpenAI API** (`/v1/chat/completions`, `/v1/models`):
   llama.cpp, llama-swap, Ollama, vLLM, LM Studio and hosted relays all do;
-- **accept requests from Clea's address (CORS)**: llama.cpp does by
-  default; vLLM needs `--allowed-origins` including Clea's address
-  (older releases allowed any origin by default); Ollama needs
-  `OLLAMA_ORIGINS` set to Clea's address, LM Studio its CORS option;
-- **be reachable over HTTPS** when Clea is served over HTTPS (the browser
-  blocks plain HTTP calls from an HTTPS page). `localhost` and `127.0.0.1`
-  are the exception in Chrome and Firefox, so a model running on the same
-  machine works as is;
-- **support tool calling**, ideally. The wiki and web search are tools;
-  if the server rejects the `tools` field itself (a 400/422 naming it),
-  Clea retries the turn without tools and the chat still works.
+- **accept requests from Clea's address (CORS)**:
+  - **llama.cpp** does by default
+  - **vLLM** needs `--allowed-origins` including Clea's address
+  - **Ollama** needs `OLLAMA_ORIGINS` set to Clea's address
+  - **LM Studio** needs its CORS option set to Clea's address
+  - **External providers** mostly accept calls from any source
 
 An embedding model is optional: it only improves wiki search.
 
