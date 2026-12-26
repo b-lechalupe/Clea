@@ -244,6 +244,7 @@ const navItems = ref<Partial<Record<SecKey, HTMLElement | null>>>({})
 watch(cur, (k) => {
   pane.value?.scrollTo({ top: 0 })
   if (k === 'data') void refreshData() // the counts are read from the DB when the section opens
+  if (k === 'model') void refreshKnown() // the other devices' addresses, read when the section opens
 })
 
 /** Phone: a section is a level of its own — Back comes back to the list. */

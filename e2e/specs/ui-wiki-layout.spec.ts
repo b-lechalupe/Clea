@@ -701,7 +701,7 @@ test.describe('W6 theme button', () => {
       expect(await theme()).toBe('night')
       expect(await page.getByTestId('theme-btn').locator('svg').innerHTML(), 'the chat shows the same sun').toBe(sun)
       await reloadSettled(page) // the wiki's history entry is still being dropped
-      expect(await theme()).toBe('night') // persisted, as from the chat
+      await expect.poll(() => theme()).toBe('night') // persisted, as from the chat
       await page.getByTestId('open-wiki').click()
       await page.getByTestId('wiki-theme').click()
       expect(await theme()).toBe('day')

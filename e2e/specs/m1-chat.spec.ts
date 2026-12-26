@@ -850,12 +850,13 @@ test('deleting a conversation: short menu label, confirm modal, “don’t ask a
   await expect(page.getByTestId('modal')).toBeVisible()
   await page.getByTestId('delete-no-ask').locator('input').check()
   await page.getByTestId('modal-confirm').click()
-  await expect(page.locator('.hitem')).toHaveCount(0)
+  await expect(page.getByTestId('conv-list').locator('.it')).toHaveCount(0)
 
   // Second time: the same action deletes without any modal.
   await speak()
+  await expect(page.getByTestId('conv-list').locator('.it')).toHaveCount(1)
   await page.getByTestId('conv-menu').click()
   await page.getByTestId('conv-delete').click()
   await expect(page.getByTestId('modal')).toHaveCount(0)
-  await expect(page.locator('.hitem')).toHaveCount(0)
+  await expect(page.getByTestId('conv-list').locator('.it')).toHaveCount(0)
 })

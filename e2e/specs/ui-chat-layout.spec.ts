@@ -589,9 +589,10 @@ test.describe('C4 style vs mockup', () => {
       for (const side of [app, mock]) {
         const b = side.locator('.codeblock').nth(j).locator('.pvt button', { hasText: 'Preview' })
         await b.click()
-        // Compare only once the toggle shows its new state (the app
-        // re-renders on the next tick).
+        // Compare only once the preview is on: the toggle AND the card's
+        // .pvon state (the border the first compare reads).
         await expect(b).toHaveAttribute('aria-pressed', 'true')
+        await expect(side.locator('.codeblock').nth(j)).toHaveClass(/pvon/)
       }
       return { app: app.locator('.codeblock').nth(j), mock: mock.locator('.codeblock').nth(j) }
     }

@@ -19,6 +19,10 @@ export default defineConfig({
   // load makes m4-autoscroll-fast ("follows the whole stream") fail.
   fullyParallel: true,
   workers: 3,
+  // Load flakes: under 3 workers + the dev server, a different test
+  // flakes on almost every full run (all pass in isolation). Retry on
+  // CI only — locally a failure should stay loud.
+  retries: process.env.CI ? 2 : 0,
   // The specs talk to the real dev server. Locally it is usually already
   // running (npm run dev) and reused; on CI this starts it.
   webServer: {

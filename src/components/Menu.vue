@@ -145,13 +145,25 @@ function place(): void {
 }
 
 let openedAt = 0
+let triggerObs: ResizeObserver | null = null
+function stopTriggerWatch(): void {
+  triggerObs?.disconnect()
+  triggerObs = null
+}
 watch(
   () => props.modelValue,
   (open) => {
-    if (!open) return
+    if (!open) { stopTriggerWatch(); return }
     openedAt = Date.now()
     nextTick(() => {
       place()
+      // The trigger's rect can still settle after opening (fonts, a
+      // drawer sliding in): the panel was placed from that rect, so
+      // re-place whenever it changes while the panel is open.
+      if (trigger.value && !triggerObs) {
+        triggerObs = new ResizeObserver(() => { if (props.modelValue) place() })
+        triggerObs.observe(trigger.value)
+      }
       if (!panelRef.value) return
       const items = [...panelRef.value.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
       if (!items.length) return
@@ -178,6 +190,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown)
   document.removeEventListener('scroll', onScroll, true)
   if (backToken >= 0) closeLayer(backToken) // unmounted while still open
+  stopTriggerWatch()
 })
 </script>
 

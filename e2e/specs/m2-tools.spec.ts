@@ -17,10 +17,11 @@ import { workerPort } from '../helpers/ports'
 
 const PORT = workerPort(8768)
 
-// In order, in one worker: the stub answers only its FIRST tools request
-// with a tool call (TOOL_CALLS=1), and the prompt test (first below) is the one that
-// must consume it. Split across workers, the confidential test would get the call.
-test.describe.configure({ mode: 'default' })
+// The stub answers with a tool call only for the prompt test's message
+// (TOOL_QUERY_MATCH, a stateless gate — TOOL_CALLS=1 caps it at one).
+// The confidential test's "hello" must never consume the call, whatever
+// the order or the timing: a process-global counter alone would hand it
+// to whichever turn reached the stub first.
 
 /** Send `text` from the composer. */
 async function say(page: Page, text: string): Promise<void> {
@@ -31,7 +32,7 @@ async function say(page: Page, text: string): Promise<void> {
 let stub: ChildProcess
 
 test.beforeAll(async () => {
-  stub = await startStub(PORT, { TOOLS: '1', TOOL_CALLS: '1' })
+  stub = await startStub(PORT, { TOOLS: '1', TOOL_CALLS: '1', TOOL_QUERY_MATCH: 'Always be terse.' })
 })
 
 test.afterAll(() => stub?.kill())
@@ -46,7 +47,7 @@ test('the assistant updates the project prompt via the tool, not the UI', async 
   // The canned model call: the user's message becomes the new prompt.
   await say(page, 'Always be terse.')
   // The tool ran, as a quiet readable line (its done label) — never raw JSON.
-  await expect(page.getByTestId('tool-activity')).toHaveText('Project instructions updated')
+  await expect(page.getByTestId('tool-activity')).toHaveText('Project instructions updated', { timeout: 15_000 })
   // …and the round-trip completed (the model read the tool's result).
   await expect(page.getByTestId('msg-assistant').last()).toContainText('The tool said:', { timeout: 10_000 })
 

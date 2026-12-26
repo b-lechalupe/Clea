@@ -135,6 +135,7 @@ test('the other devices\' addresses: each with its device; Use fills the field a
 
 test('Save with a served address: checked with the key, then saved', async ({ page }) => {
   await start(page, [other])
+  await expect(list(page)).toBeVisible()
   await list(page).locator('summary').click()
   await list(page).getByRole('button', { name: `Use ${other}` }).click()
   await page.getByTestId('save-settings').click()
