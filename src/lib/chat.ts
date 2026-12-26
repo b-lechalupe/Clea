@@ -14,7 +14,6 @@
 
 // The explicit .ts extensions are what lets node's runner load this file
 // directly (tests/tools.test.ts) — Vite and vue-tsc are fine with them.
-import { assertNotMixedContent } from './llm.ts'
 import { tf } from './i18n.ts'
 import { toolActivity, type ToolCall, type ToolDefinition } from './tools.ts'
 
@@ -215,7 +214,6 @@ function authHeaders(apiKey: string): Record<string, string> {
  * Throws Error on HTTP/network failure (message is user-readable).
  */
 export async function streamChat(opts: StreamChatOptions): Promise<StreamResult> {
-  assertNotMixedContent(opts.base)
   let response: Response
   // stream_options.include_usage: the final SSE chunk carries `usage`
   // (prompt/completion tokens, the model's own tokenizer). Endpoints that

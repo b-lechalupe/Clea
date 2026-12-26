@@ -17,7 +17,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { t, tf, plural, lang, locale } from '../lib/i18n'
 import { hostOf } from '../lib/url'
 import { theme, applyTheme, type Theme } from '../lib/theme'
-import { buildBaseUrl, listModels } from '../lib/llm'
+import { buildBaseUrl, isInsecureHttpFromHttps, listModels } from '../lib/llm'
 import { db, kvGet } from '../lib/db'
 import type { SharedAddress, SharedSettings } from '../lib/sync/shared'
 import { toSearchConfig, type WebSearchPrefs } from '../lib/web/search'
@@ -137,6 +137,11 @@ async function refreshKnown(): Promise<void> {
   const others = (list: SharedAddress[]) => list.filter((a) => a.by !== mine)
   known.value = others(shared?.addresses.chat ?? [])
   knownEmb.value = others(shared?.addresses.embeddings ?? [])
+}
+
+/** Plain-HTTP (non-loopback) address from an HTTPS page: warn, never block. */
+function insecureHttpWarn(value: string): boolean {
+  return typeof window !== 'undefined' && isInsecureHttpFromHttps(value, window.location.protocol)
 }
 
 /** "Use": fills the field, sends nothing — the key only goes on Save. */
@@ -848,6 +853,10 @@ const peerLabel = (id: string): string => (id === 'relay' ? t('sync.diagRelay') 
                   v-model="form.endpointUrl"
                 />
                 <p class="hint">{{ t('settings.model.serverHint') }}</p>
+                <p v-if="insecureHttpWarn(form.endpointUrl)" class="hint warnline">
+                  <span class="dot warn" />
+                  <span>{{ t('settings.model.insecureHttp') }}</span>
+                </p>
               </div>
               <div class="row stack">
                 <label for="api-key">{{ t('settings.model.apiKey') }}</label>
@@ -938,6 +947,10 @@ const peerLabel = (id: string): string => (id === 'relay' ? t('sync.diagRelay') 
                     v-model="form.embeddingsModel"
                   />
                   <p class="hint">{{ t('settings.model.embedHint') }}</p>
+                  <p v-if="insecureHttpWarn(form.embeddingsUrl)" class="hint warnline">
+                    <span class="dot warn" />
+                    <span>{{ t('settings.model.insecureHttp') }}</span>
+                  </p>
                 </div>
                 <!-- This server does not serve the wiki model. It says so, and the
                      model is never replaced by another one. -->

@@ -2,11 +2,10 @@
 // user-configured embeddings endpoint (which may differ from the main
 // one, or default to it). Same URL conventions as the chat client.
 //
-// Runs on the main thread AND in the worker: the mixed-content check is
-// window-guarded inside assertNotMixedContent, so a worker call simply
-// skips it.
+// Runs on the main thread AND in the worker: no page check here —
+// a plain-HTTP endpoint is the user's choice, warned about in Settings.
 
-import { assertNotMixedContent, buildBaseUrl } from '../llm.ts'
+import { buildBaseUrl } from '../llm.ts'
 
 /** The URL of `POST /embeddings` for a base (handles a trailing /v1). */
 export function embeddingsUrl(base: string): string {
@@ -30,7 +29,6 @@ export async function embedTexts(
   texts: string[],
   timeoutMs = 10_000,
 ): Promise<number[][]> {
-  assertNotMixedContent(base)
   const key = apiKey.trim()
   let response: Response
   try {

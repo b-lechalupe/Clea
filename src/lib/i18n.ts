@@ -26,8 +26,6 @@ const en = {
   'common.close': 'Close',
 
   // --- shared errors ---
-  'error.mixedContent':
-    'This app is served over HTTPS, so the browser blocks calls to a plain-HTTP endpoint (mixed content). Expose your server over HTTPS (tunnel or reverse proxy) or open the app over plain HTTP.',
   'error.fetch':
     "Can't reach {url} — is the server running, and is the URL and port right?",
 
@@ -102,6 +100,7 @@ const en = {
   'settings.model.lead': "The model that answers in your conversations. Clea's only essential feature.",
   'settings.model.server': 'Server address',
   'settings.model.serverHint': 'Specific to this device. OpenAI-compatible: llama-swap, Ollama, vLLM, LM Studio…',
+  'settings.model.insecureHttp': 'Plain HTTP from an HTTPS page: your prompts and API key travel unencrypted. Prefer HTTPS, or use localhost / 127.0.0.1.',
   'settings.model.apiKey': 'API key (optional)',
   'settings.model.apiKeyPh': 'None',
   'settings.model.keyHint': 'Shared with your paired devices. Never in the export.',
@@ -618,6 +617,7 @@ const fr: Record<keyof typeof en, string> = {
   'settings.model.lead': 'Le modèle qui répond dans vos conversations. Seule fonction indispensable de Clea.',
   'settings.model.server': 'Adresse du serveur',
   'settings.model.serverHint': 'Propre à cet appareil. Compatible OpenAI : llama-swap, Ollama, vLLM, LM Studio…',
+  'settings.model.insecureHttp': 'HTTP simple depuis une page HTTPS : vos prompts et votre clé API voyagent en clair. Préférez HTTPS, ou localhost / 127.0.0.1.',
   'settings.model.apiKey': 'Clé API (facultatif)',
   'settings.model.apiKeyPh': 'Aucune',
   'settings.model.keyHint': 'Partagée avec vos appareils appairés. Jamais dans l’export.',
@@ -754,8 +754,6 @@ const fr: Record<keyof typeof en, string> = {
   'sync.invalid': 'Vérifiez les adresses de synchronisation avant d’enregistrer.',
   'common.optional': 'optionnel',
 
-  'error.mixedContent':
-    'Cette application est servie en HTTPS : le navigateur bloque les appels vers un endpoint HTTP simple (contenu mixte). Exposez votre serveur en HTTPS (tunnel ou proxy inverse) ou ouvrez l’application en HTTP simple.',
   'error.fetch':
     'Impossible de joindre {url} — le serveur est-il lancé, et l’adresse et le port sont-ils corrects ?',
 

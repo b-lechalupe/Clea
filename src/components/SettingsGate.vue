@@ -11,8 +11,11 @@
 -->
 <script setup lang="ts">
 import { lang, t, tf } from '../lib/i18n'
-import { modelName } from '../lib/llm'
+import { isInsecureHttpFromHttps, modelName } from '../lib/llm'
 import { useSettingsForm } from '../composables/useSettingsForm'
+
+const insecureHttpWarn = (value: string): boolean =>
+  typeof window !== 'undefined' && isInsecureHttpFromHttps(value, window.location.protocol)
 
 const props = defineProps<{
   /** Called after the user saves; the app switches to the chat. */
@@ -58,6 +61,7 @@ async function save() {
           @blur="autoTest"
         />
         <div class="muted">{{ t('settings.endpointUrl.hint') }}</div>
+        <div v-if="insecureHttpWarn(form.endpointUrl)" class="muted insecure-warn">{{ t('settings.model.insecureHttp') }}</div>
       </div>
 
       <div class="field">
@@ -85,6 +89,7 @@ async function save() {
             v-model="form.embeddingsUrl"
           />
           <div class="muted">{{ t('settings.embeddingsUrl.hint') }}</div>
+          <div v-if="insecureHttpWarn(form.embeddingsUrl)" class="muted insecure-warn">{{ t('settings.model.insecureHttp') }}</div>
         </div>
         <div class="field">
           <label for="embeddings-model">{{ t('settings.embeddingsModel') }}</label>
@@ -177,4 +182,5 @@ async function save() {
 /* "Test connection" is short enough to stay on one line even when the
    result text sits next to it. */
 .test-row button { white-space: nowrap; }
+.insecure-warn { color: var(--warn); }
 </style>

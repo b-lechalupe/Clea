@@ -10,8 +10,6 @@
 //   we append `/models` etc. directly; otherwise we prepend `/v1`
 //   (standard OpenAI layout, also what llama-swap exposes).
 
-import { t } from './i18n.ts'
-
 /**
  * Shape of one entry of the `GET /models` response.
  *
@@ -45,25 +43,19 @@ function modelsUrl(base: string): string {
 }
 
 /**
- * The browser blocks "mixed content": an HTTPS page may not call a plain
- * HTTP server. Fail fast with an actionable message instead of the
- * opaque network error.
+ * True when `base` is a plain-HTTP address other than loopback, entered
+ * while the page is served over HTTPS. This is a warning, not a block:
+ * the user owns the risk of sending prompts and API keys in the clear
+ * (a Tailscale or LAN address is often the right setup). Loopback is
+ * exempt and silent — the main setup, not a mixed-content concern.
+ * The settings UI shows the warning; the fetch paths just go.
  */
-export function isMixedContent(base: string, pageProtocol: string): boolean {
-  if (pageProtocol !== 'https:') return false
+export function isInsecureHttpFromHttps(base: string, pageProtocol: string): boolean {
+  if (!base.trim() || pageProtocol !== 'https:') return false
   const url = new URL(buildBaseUrl(base)) // also normalizes case + missing scheme
   if (url.protocol !== 'http:') return false
   const host = url.hostname
-  // Chrome and Firefox treat loopback as trustworthy: the app served over
-  // HTTPS calling llama.cpp on http://localhost:12434 is the main setup,
-  // not mixed content.
   return !(host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' || host.startsWith('127.'))
-}
-
-export function assertNotMixedContent(base: string): void {
-  if (typeof window !== 'undefined' && isMixedContent(base, window.location.protocol)) {
-    throw new Error(t('error.mixedContent'))
-  }
 }
 
 function authHeaders(apiKey: string): Record<string, string> {
@@ -89,7 +81,6 @@ export function modelName(m: ModelInfo): string {
  * Throws Error with a short human-readable reason on failure.
  */
 export async function listModels(base: string, apiKey: string): Promise<ModelInfo[]> {
-  assertNotMixedContent(base)
   let response: Response
   try {
     response = await fetch(modelsUrl(base), { headers: authHeaders(apiKey) })
