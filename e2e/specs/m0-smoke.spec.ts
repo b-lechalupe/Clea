@@ -11,7 +11,7 @@
 //   7. Language toggle switches the whole gate to French and back.
 import { test, expect, type ChildProcess } from '@playwright/test'
 import { spawn } from 'node:child_process'
-import { isMixedContent } from '../../src/lib/llm'
+import { isInsecureHttpFromHttps } from '../../src/lib/llm'
 import { startStub, reloadSettled } from '../helpers/stub'
 import { fileURLToPath } from 'node:url'
 import { workerPort } from '../helpers/ports'
@@ -150,17 +150,17 @@ test('language toggle switches the gate to French', async ({ page }) => {
   await expect(gate.locator('h1')).toHaveText('Welcome to Clea')
 })
 
-// The guard must not block the main local setup (HTTPS app served
+// The warning must not flag the main local setup (HTTPS app served
 // from a LAN host, llama.cpp on loopback) — browsers treat loopback as
 // trustworthy, and the check has to be case-insensitive.
-test('HTTPS page: plain-HTTP endpoint blocked, loopback allowed (P1-2)', () => {
+test('HTTPS page: plain-HTTP non-loopback flagged, loopback allowed (P1-2)', () => {
   for (const base of ['http://localhost:12434', 'localhost:12434', 'http://127.0.0.1:12434', 'http://[::1]:12434', 'http://llm.localhost:8080']) {
-    expect(isMixedContent(base, 'https:')).toBe(false)
+    expect(isInsecureHttpFromHttps(base, 'https:')).toBe(false)
   }
   for (const base of ['http://lan-box:12434', 'HTTP://LAN-BOX:12434', 'http://192.168.1.x:12434']) {
-    expect(isMixedContent(base, 'https:')).toBe(true)
+    expect(isInsecureHttpFromHttps(base, 'https:')).toBe(true)
   }
-  expect(isMixedContent('http://lan-box:12434', 'http:')).toBe(false)
+  expect(isInsecureHttpFromHttps('http://lan-box:12434', 'http:')).toBe(false)
 })
 
 // Nothing outside the app's own origin is fetched at startup —
