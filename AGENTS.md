@@ -11,6 +11,12 @@ Node 26. Run the CI steps that cover the change, in CI order:
 (Playwright Chromium). A comment-only change still gets `vue-tsc` if any
 `.ts`/`.vue` file was touched.
 
+**Always run the full test suite — `licenses:check`, `vue-tsc --noEmit`,
+`test:unit`, `test:e2e` included — before making a report.**
+Targeted runs (a single spec, `-g` filters) are for iterating;
+they do not prove the suite passes: a broken import in any one spec
+aborts the whole `test:e2e` run at load time, invisible to targeted runs.
+
 ## Commit discipline
 
 **Commit step by step: one logical deliverable per commit** — an audit
