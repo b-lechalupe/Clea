@@ -57,6 +57,26 @@ test('project settings: the model list (high on the page) opens on screen, searc
   await checkPopover(page, page.getByTestId('settings-model').getByTestId('choice-trigger'))
 })
 
+test('the search stays pinned while the list scrolls', async ({ page }) => {
+  await page.setViewportSize(DESKTOP)
+  await completeOnboarding(page, PORT)
+  await page.getByTestId('open-settings').click()
+  await page.getByTestId('settings-nav-model').click()
+  const trigger = page.getByTestId('settings-chat-model').getByTestId('choice-trigger')
+  await trigger.click()
+  const panel = page.locator('.menu-panel')
+  await expect(panel).toBeVisible()
+  const filter = page.getByTestId('model-filter')
+  await expect(filter).toBeVisible()
+  expect(await panel.evaluate((el) => el.scrollHeight > el.clientHeight), 'the list overflows the panel').toBe(true)
+  const before = (await filter.boundingBox())!
+  await panel.evaluate((el) => { el.scrollTop = el.scrollHeight })
+  await expect(filter).toBeVisible()
+  const after = (await filter.boundingBox())!
+  expect(Math.abs(after.y - before.y), 'the search does not move while scrolling').toBeLessThanOrEqual(1)
+  await page.keyboard.press('Escape')
+})
+
 test('a short window: the list shrinks to fit, never off screen', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 })
   await completeOnboarding(page, PORT)

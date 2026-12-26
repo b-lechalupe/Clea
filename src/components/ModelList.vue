@@ -137,6 +137,19 @@ const loaded = (m: ModelInfo) => {
   min-width: 220px;
 }
 
+/* The panel (Menu.vue) is the scroll container: pin the search to its
+   top so it stays usable while the rows scroll under it. The ground
+   matches the panel (--bg-raised in both the desktop bubble and the
+   mobile sheet) so rows do not show through while pinned; the top
+   padding keeps the input off the panel edge once stuck. */
+.model-list .find {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-raised);
+  padding-top: 6px;
+}
+
 .model-empty {
   display: flex;
   flex-direction: column;

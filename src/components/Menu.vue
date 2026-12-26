@@ -167,7 +167,9 @@ watch(
       if (!panelRef.value) return
       const items = [...panelRef.value.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
       if (!items.length) return
-      ;(items.find((b) => b.getAttribute('aria-checked') === 'true') ?? items[0]).focus()
+      // preventScroll: focusing the checked row must not scroll the
+      // panel to it — the search field at the top would leave the screen.
+      ;(items.find((b) => b.getAttribute('aria-checked') === 'true') ?? items[0]).focus({ preventScroll: true })
     })
   },
   { immediate: true },
