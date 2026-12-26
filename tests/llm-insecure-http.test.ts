@@ -22,3 +22,13 @@ test('no warning for HTTPS endpoints or HTTP pages', () => {
   assert.equal(isInsecureHttpFromHttps('http://192.168.1.20:12434', 'http:'), false)
   assert.equal(isInsecureHttpFromHttps('', 'https:'), false)
 })
+
+// The settings UI calls this while the user types (v-if on every
+// keystroke), so it must be total: a half-entered address — the
+// placeholder's own "http://" prefix, a space, a stray bracket — must
+// never throw, and an unparseable address is simply not warnable.
+test('malformed input never throws and never warns', () => {
+  for (const base of ['http://', 'https://', 'http://a b', 'local host:12434', 'http://[bad', 'http://x:y:z', '   ']) {
+    assert.equal(isInsecureHttpFromHttps(base, 'https:'), false, base)
+  }
+})

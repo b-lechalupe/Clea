@@ -49,10 +49,19 @@ function modelsUrl(base: string): string {
  * (a Tailscale or LAN address is often the right setup). Loopback is
  * exempt and silent — the main setup, not a mixed-content concern.
  * The settings UI shows the warning; the fetch paths just go.
+ *
+ * Total by contract: the settings UI calls this while the user types, so
+ * a malformed address (a half-entered "http://", a space) must not throw
+ * — it is simply not classifiable, and the fetch paths report real errors.
  */
 export function isInsecureHttpFromHttps(base: string, pageProtocol: string): boolean {
   if (!base.trim() || pageProtocol !== 'https:') return false
-  const url = new URL(buildBaseUrl(base)) // also normalizes case + missing scheme
+  let url: URL
+  try {
+    url = new URL(buildBaseUrl(base)) // also normalizes case + missing scheme
+  } catch {
+    return false
+  }
   if (url.protocol !== 'http:') return false
   const host = url.hostname
   return !(host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' || host.startsWith('127.'))
