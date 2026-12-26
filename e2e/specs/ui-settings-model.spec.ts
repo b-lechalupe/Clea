@@ -14,7 +14,9 @@
 //     says so above the card) or has no address yet.
 //   * Save with a changed address: the key goes to that address only then;
 //     Clea checks it serves the chat model. Served → saved, toast. Not
-//     served or no answer → a sheet says so and the previous address stays.
+//     served, or no answer → a warning sheet names the case (model absent
+//     vs server unreachable) with "Confirm anyway" (the typed settings
+//     are saved) or "Cancel" (the previous address stays).
 // completeOnboarding runs the app in English.
 import { test, expect, type ChildProcess, type Page, type BrowserContext } from '@playwright/test'
 import { startStub, completeOnboarding, reloadSettled } from '../helpers/stub'
@@ -144,27 +146,55 @@ test('Save with a served address: checked with the key, then saved', async ({ pa
   expect((await kv(page, 'app'))?.endpointUrl).toBe(other)
 })
 
-test('Save with an address that does not answer: a sheet says so, the previous address stays', async ({ page }) => {
+test('Save with an address that does not answer: warning, Cancel keeps the previous address', async ({ page }) => {
   await start(page)
   await card(page).getByLabel('Server address').fill(DEAD)
   await page.getByTestId('save-settings').click()
   const sheet = page.getByTestId('modal')
-  await expect(sheet).toContainText('This address does not work', { timeout: 15_000 })
-  await expect(sheet).toContainText(`${DEAD} did not answer with your key, or does not serve stub-chat-model.`)
-  await expect(sheet).toContainText(`The previous address is kept: ${here}.`)
-  await sheet.getByRole('button', { name: 'Got it' }).click()
+  await expect(sheet).toContainText('Could not contact the server', { timeout: 15_000 })
+  await expect(sheet).toContainText(`${DEAD} did not answer with your key.`)
+  await expect(sheet).toContainText(`cancelling restores the previous address: ${here}.`)
+  await sheet.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByTestId('settings')).toBeVisible()
   await expect(card(page).getByLabel('Server address')).toHaveValue(here)
   expect((await kv(page, 'app'))?.endpointUrl).toBe(here)
 })
 
-test('Save with a server that does not serve the chat model: refused the same way', async ({ page }) => {
+test('Save with an address that does not answer: Confirm anyway saves the typed settings', async ({ page }) => {
+  await start(page)
+  await card(page).getByLabel('Server address').fill(DEAD)
+  await page.getByTestId('save-settings').click()
+  const sheet = page.getByTestId('modal')
+  await expect(sheet).toContainText('Could not contact the server', { timeout: 15_000 })
+  await sheet.getByRole('button', { name: 'Confirm anyway' }).click()
+  await expect(page.getByTestId('settings')).toBeHidden({ timeout: 10_000 })
+  expect((await kv(page, 'app'))?.endpointUrl).toBe(DEAD)
+})
+
+test('Save with a server that does not serve the chat model: warning, Cancel keeps the previous address', async ({ page }) => {
   await start(page)
   await card(page).getByLabel('Server address').fill(wrong)
   await page.getByTestId('save-settings').click()
-  await expect(page.getByTestId('modal')).toContainText('This address does not work', { timeout: 15_000 })
-  await page.getByTestId('modal').getByRole('button', { name: 'Got it' }).click()
+  const sheet = page.getByTestId('modal')
+  await expect(sheet).toContainText('Your default model is not present', { timeout: 15_000 })
+  await expect(sheet).toContainText(`${wrong} does not serve your default model, stub-chat-model.`)
+  await sheet.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByTestId('settings')).toBeVisible()
+  await expect(card(page).getByLabel('Server address')).toHaveValue(here)
   expect((await kv(page, 'app'))?.endpointUrl).toBe(here)
+})
+
+test('Save with a server that does not serve the chat model: Confirm anyway saves the typed settings', async ({ page }) => {
+  await start(page)
+  await card(page).getByLabel('Server address').fill(wrong)
+  await page.getByTestId('save-settings').click()
+  const sheet = page.getByTestId('modal')
+  await expect(sheet).toContainText('Your default model is not present', { timeout: 15_000 })
+  await sheet.getByRole('button', { name: 'Confirm anyway' }).click()
+  await expect(page.getByTestId('settings')).toBeHidden({ timeout: 10_000 })
+  const app = (await kv(page, 'app'))!
+  expect(app.endpointUrl).toBe(wrong)
+  expect(app.chatModel).toBe('stub-chat-model') // the model is kept, not swapped
 })
 
 test('this device cannot reach its server: a red card, the flow line, and the list opens by itself', async ({ page }) => {

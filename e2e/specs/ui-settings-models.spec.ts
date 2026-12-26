@@ -14,7 +14,8 @@
 //     replaced, and the addresses where the other devices find it are
 //     offered (Use fills the embeddings address).
 //   * Save with a changed embeddings address checks it with the key (it
-//     must serve the embeddings model), like the chat address.
+//     must serve the embeddings model), like the chat address: a warning
+//     offers "Confirm anyway" or "Cancel" when it does not.
 //   * No request leaves for a typed address before Save.
 import { test, expect, type ChildProcess, type Page, type BrowserContext } from '@playwright/test'
 import { startStub, completeOnboarding, reloadSettled } from '../helpers/stub'
@@ -132,18 +133,32 @@ test('the devices\' wiki model is absent here: keywords, a warning, the model ke
   expect(app?.embeddingsModel).toBe(LEX)
 })
 
-test('Save with an embeddings address that does not serve the model: refused, the previous one stays', async ({ page }) => {
+test('Save with an embeddings address that does not serve the model: warning, Cancel keeps the previous one', async ({ page }) => {
   await startLex(page)
   await wiki(page).locator('summary').click()
   await page.getByTestId('embeddings-url').fill(`http://127.0.0.1:${PORT}`)
   await page.getByTestId('save-settings').click()
   const sheet = page.getByTestId('modal')
-  await expect(sheet).toContainText('This address does not work', { timeout: 15_000 })
-  await expect(sheet).toContainText(`does not serve ${LEX}`)
-  await expect(sheet).toContainText('No address is saved yet.')
-  await sheet.getByRole('button', { name: 'Got it' }).click()
+  await expect(sheet).toContainText('Your default model is not present', { timeout: 15_000 })
+  await expect(sheet).toContainText(`does not serve your default model, ${LEX}`)
+  await expect(sheet).toContainText('cancelling leaves the field empty.')
+  await sheet.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByTestId('embeddings-url')).toHaveValue('')
   expect((await kv(page, 'app'))?.embeddingsUrl ?? '').toBe('')
+})
+
+test('Save with an embeddings address that does not serve the model: Confirm anyway saves it, model kept', async ({ page }) => {
+  await startLex(page)
+  await wiki(page).locator('summary').click()
+  await page.getByTestId('embeddings-url').fill(`http://127.0.0.1:${PORT}`)
+  await page.getByTestId('save-settings').click()
+  const sheet = page.getByTestId('modal')
+  await expect(sheet).toContainText('Your default model is not present', { timeout: 15_000 })
+  await sheet.getByRole('button', { name: 'Confirm anyway' }).click()
+  await expect(page.getByTestId('settings')).toBeHidden({ timeout: 10_000 })
+  const app = (await kv(page, 'app'))!
+  expect(app.embeddingsUrl).toBe(`http://127.0.0.1:${PORT}`)
+  expect(app.embeddingsModel).toBe(LEX)
 })
 
 test('a typed address is not contacted before Save', async ({ page }) => {

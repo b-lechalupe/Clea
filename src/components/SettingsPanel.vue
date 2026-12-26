@@ -91,7 +91,8 @@ function pickTheme(v: string): void {
 // The self-hosted pane only: the managed provider does not exist in the web
 // runtime. The ADDRESS is this device's own, the KEY is shared. No address in
 // the list is ever probed — Save is the moment the key goes to
-// an address, and Clea then checks it serves the chat model.
+// an address, and Clea then checks it serves the chat model; a warning
+// asks whether to keep the typed settings anyway.
 const keyShown = ref(false)
 /** The address this device could not reach ('' = it can). */
 const failedAddr = ref('')
@@ -187,25 +188,74 @@ async function loadModels(announce = false): Promise<void> {
   toast(n ? plural(n, 'settings.model.found.one', 'settings.model.found.many') : t('settings.model.noList'))
 }
 
-/** The save check: 'run' waits on the server, 'failed' says what happened. */
-const check = ref<{ phase: 'run' | 'failed'; to: string; from: string; model: string } | null>(null)
+/** One changed address to verify on Save. */
+interface AddrCheck {
+  field: 'endpointUrl' | 'embeddingsUrl'
+  to: string
+  from: string
+  model: string
+}
+/** The save check: 'run' waits on the server, 'warn' asks the human
+ *  whether to keep the typed settings anyway. */
+const check = ref<
+  | ({ phase: 'run' } & AddrCheck)
+  | ({ phase: 'warn'; kind: 'absent' | 'unreachable' } & AddrCheck)
+  | null
+>(null)
+/** The checks still to run for the Save in flight (chat, then embeddings),
+ *  and the index of the next one; a 'warn' pauses the run until the human
+ *  confirms or cancels. */
+let pendingChecks: AddrCheck[] = []
+let pendingIndex = 0
+/** The model a checked address was actually seen serving ('' = none yet). */
+let reachedModel = ''
 
-/** Verify a changed address WITH the key: it must serve `model`. false =
- *  no answer or no such model; the sheet then says why. */
-async function checkAddress(to: string, from: string, model: string): Promise<boolean> {
-  check.value = { phase: 'run', to, from, model }
+/** Verify a changed address WITH the key: it must serve `model`.
+ *  'absent' = the server answered but does not serve the model;
+ *  'unreachable' = no answer with our key. */
+async function checkAddress(c: AddrCheck): Promise<'served' | 'absent' | 'unreachable'> {
+  check.value = { phase: 'run', ...c }
   let served = false
   try {
-    served = (await listModels(buildBaseUrl(to), form.apiKey.trim())).some((m) => m.id === model)
+    served = (await listModels(buildBaseUrl(c.to), form.apiKey.trim())).some((m) => m.id === c.model)
   } catch {
-    /* no answer with our key: the failure sheet says it */
+    check.value = { phase: 'warn', kind: 'unreachable', ...c }
+    return 'unreachable'
   }
   if (!served) {
-    check.value = { phase: 'failed', to, from, model }
-    return false
+    check.value = { phase: 'warn', kind: 'absent', ...c }
+    return 'absent'
   }
   check.value = null
-  return true
+  return 'served'
+}
+
+/** Run the pending checks in order. A 'served' check advances; a warning
+ *  pauses here until confirmCheck() resumes or cancelCheck() aborts. */
+async function runPendingChecks(): Promise<void> {
+  while (pendingIndex < pendingChecks.length) {
+    const c = pendingChecks[pendingIndex++]
+    const outcome = await checkAddress(c)
+    if (outcome === 'served') reachedModel = c.model
+    else return
+  }
+  await saveAll()
+  if (reachedModel) toast(tf('settings.model.reached', { model: reachedModel }))
+}
+
+/** "Confirm anyway": keep the typed settings and carry on with the Save. */
+async function confirmCheck(): Promise<void> {
+  check.value = null
+  await runPendingChecks()
+}
+
+/** Cancel: put this field back where it was and drop the whole Save —
+ *  the other edits stay in the form, unsaved. */
+function cancelCheck(): void {
+  const c = check.value
+  if (c?.phase === 'warn') form[c.field] = c.from
+  check.value = null
+  pendingChecks = []
 }
 
 // --- Web ---------------------------------------------------------------------
@@ -372,26 +422,18 @@ async function save(): Promise<void> {
   const embTo = form.embeddingsUrl.trim()
   const embFrom = base.embeddingsUrl.trim()
   // A changed address is checked with the key first — the chat one, then
-  // the embeddings one; a failure puts the field back where it was.
-  let served = ''
-  if (chatTo !== chatFrom) {
-    const model = form.chatModel.trim()
-    if (!(await checkAddress(chatTo, chatFrom, model))) {
-      form.endpointUrl = chatFrom
-      return
-    }
-    served = model
-  }
-  if (embTo && embTo !== embFrom) {
-    const model = form.embeddingsModel.trim()
-    if (!(await checkAddress(embTo, embFrom, model))) {
-      form.embeddingsUrl = embFrom
-      return
-    }
-    served = model
-  }
-  await saveAll()
-  if (served) toast(tf('settings.model.reached', { model: served }))
+  // the embeddings one. A warning pauses the Save on its modal: confirm
+  // keeps the typed settings, cancel puts the field back and drops it.
+  // No model set, nothing to verify (the embeddings field with no model).
+  const checks: AddrCheck[] = []
+  if (chatTo && chatTo !== chatFrom)
+    checks.push({ field: 'endpointUrl', to: chatTo, from: chatFrom, model: form.chatModel.trim() })
+  if (embTo && embTo !== embFrom && form.embeddingsModel.trim())
+    checks.push({ field: 'embeddingsUrl', to: embTo, from: embFrom, model: form.embeddingsModel.trim() })
+  pendingChecks = checks
+  pendingIndex = 0
+  reachedModel = ''
+  await runPendingChecks()
 }
 function cancel(): void {
   // The form is local and dies with the panel: dropping it IS the cancel.
@@ -1304,23 +1346,24 @@ const peerLabel = (id: string): string => (id === 'relay' ? t('sync.diagRelay') 
     <p class="wt">{{ t('settings.model.checking') }}</p>
   </ModalDialog>
 
+  <!-- A changed address that does not serve the model, or does not
+       answer: warn, but the human may keep the typed settings anyway. -->
   <ModalDialog
-    v-else-if="check?.phase === 'failed'"
-    :title="t('settings.model.failTitle')"
-    :confirm-label="t('settings.model.gotIt')"
-    hide-cancel
-    @confirm="check = null"
-    @cancel="check = null"
+    v-else-if="check?.phase === 'warn'"
+    :title="check.kind === 'absent' ? t('settings.model.warnAbsentTitle') : t('settings.model.warnUnreachableTitle')"
+    :confirm-label="t('settings.model.confirmAnyway')"
+    @confirm="confirmCheck()"
+    @cancel="cancelCheck()"
   >
     <p class="modal-text">
       <span class="mono">{{ check.to }}</span>
-      {{ tf('settings.model.failText', { model: check.model }) }}
+      {{ tf(check.kind === 'absent' ? 'settings.model.warnAbsentText' : 'settings.model.warnUnreachableText', { model: check.model }) }}
     </p>
     <p class="modal-text">
       <template v-if="check.from">
-        {{ tf('settings.model.failKept', { addr: check.from }) }}
+        {{ tf('settings.model.warnKeep', { addr: check.from }) }}
       </template>
-      <template v-else>{{ t('settings.model.failNone') }}</template>
+      <template v-else>{{ t('settings.model.warnNoPrev') }}</template>
     </p>
   </ModalDialog>
 

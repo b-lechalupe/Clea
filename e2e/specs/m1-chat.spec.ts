@@ -85,14 +85,13 @@ test('reopening settings: title, loaded models, close without saving', async ({ 
   await page.getByTestId('settings-nav-model').click()
   await expect(page.getByTestId('endpoint-url')).toHaveValue(`http://127.0.0.1:${PORT}`)
 
-  // A URL that does not answer: Save stays possible, checks it with the
-  // key and keeps the previous address (settings, which replaces the
-  // "warn without blocking" probe on blur).
+  // A URL that does not answer: Save stays possible and checks it with
+  // the key; the warning's Cancel keeps the previous address.
   await page.getByTestId('endpoint-url').fill('http://127.0.0.1:9999')
   await expect(page.getByTestId('save-settings')).toBeEnabled()
   await page.getByTestId('save-settings').click()
-  await expect(page.getByTestId('modal')).toContainText('This address does not work', { timeout: 15_000 })
-  await page.getByTestId('modal').getByRole('button', { name: 'Got it' }).click()
+  await expect(page.getByTestId('modal')).toContainText('Could not contact the server', { timeout: 15_000 })
+  await page.getByTestId('modal').getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByTestId('endpoint-url')).toHaveValue(`http://127.0.0.1:${PORT}`)
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('conv-list')).toBeVisible()
