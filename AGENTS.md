@@ -15,8 +15,17 @@ Node 26. Run the CI steps that cover the change, in CI order:
 
 **Commit step by step: one logical deliverable per commit** — an audit
 fix, a feature slice, a docs decision, a build fix — in dependency
-order. Follow the existing message style: what changed, why, and which
-tests prove it. Never leave a finished, tested deliverable uncommitted,
-and never mix two deliverables in one commit. When a working tree
-already carries uncommitted edits that are not part of the change,
-commit them first (as their own commit) instead of sweeping them in.
+order. Keep messages brief, prefixed by the kind of change:
+
+- `[ADD]` — new feature
+- `[FIX]` — bugfix
+- `[SEC]` — security correction
+- `[IMP]` — improvement to an existing feature, or refactor
+- `[DEL]` — removed feature or code
+
+The prefix is open to discussion: use the closest fit, and raise it
+when a change does not fit any of them. Never leave a finished, tested
+deliverable uncommitted, and never mix two deliverables in one commit.
+When a working tree already carries uncommitted edits that are not part
+of the change, commit them first (as their own commit) instead of
+sweeping them in.
