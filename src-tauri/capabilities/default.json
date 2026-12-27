@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/capability.schema.json",
+  "identifier": "default",
+  "description": "Default capability for the main window. core:default only: no plugin permissions yet (no fs/dialog/opener, no http plugin — transport is Rust commands, next phase).",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
