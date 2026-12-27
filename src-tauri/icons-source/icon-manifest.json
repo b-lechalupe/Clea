@@ -1,0 +1,6 @@
+{
+  "default": "../../public/brand/app-papier-sur-jardin-1024.png",
+  "bg_color": "#3F5B3A",
+  "android_fg": "android-fg.png",
+  "android_fg_scale": 85
+}
