@@ -8,7 +8,7 @@
 // persisted fields (checkpoint + anchor mid), so the serialized prefix is
 // a pure function of the stored rows — sticky, cache-stable.
 
-import type { ChatMessage, HistoryTurn } from '../chat.ts'
+import { contentText, type ChatMessage, type HistoryTurn } from '../chat.ts'
 
 /** Tool call arguments and tool results over this many chars are clipped
  *  to the first/last CLIP_KEEP chars each (1000 / 500 / 500).
@@ -49,12 +49,13 @@ export function compactionBoundary(turns: HistoryTurn[]): number | null {
  *  becomes an [ASSISTANT] line, the calls [TOOL_CALL] lines. */
 function toolTraceLines(msg: ChatMessage, out: string[]): void {
   if (msg.role === 'assistant') {
-    if (msg.content.trim()) out.push(`[ASSISTANT] ${msg.content}`)
+    const text = contentText(msg.content)
+    if (text.trim()) out.push(`[ASSISTANT] ${text}`)
     for (const call of msg.tool_calls ?? []) {
       out.push(`[TOOL_CALL] ${call.function.name} ${clipMiddle(call.function.arguments)}`)
     }
   } else if (msg.role === 'tool') {
-    out.push(`[TOOL_RESULT] ${clipMiddle(msg.content)}`)
+    out.push(`[TOOL_RESULT] ${clipMiddle(contentText(msg.content))}`)
   }
 }
 

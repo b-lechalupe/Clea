@@ -10,6 +10,7 @@
 // The reserve is not fixed: it scales with the context, see
 // contextReserve().
 
+import { contentText, type ContentPart } from '../chat.ts'
 import type { ModelInfo } from '../llm.ts'
 
 const MIN_COMPACT_CONTEXT = 32_000 // below this: compaction is off
@@ -39,9 +40,10 @@ export function modelContextLength(model: ModelInfo | undefined): number {
  * (the fresh answer of the turn that just ended) and as the fallback for
  * endpoints that never report usage.
  */
-export function estimateTokens(messages: { content: string }[]): number {
+export function estimateTokens(messages: { content: string | ContentPart[] }[]): number {
   let chars = 0
-  for (const m of messages) chars += m.content.length + 4
+  // An image part carries no text: its data URL is not a token estimate.
+  for (const m of messages) chars += contentText(m.content).length + 4
   return Math.ceil(chars / 4)
 }
 

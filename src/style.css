@@ -901,6 +901,18 @@ button.cta:hover:not(:disabled) { background: var(--cta-h); border-color: var(--
 }
 .composer:focus-within { border-color: var(--ink-3); box-shadow: 0 6px 22px rgba(38, 36, 30, .08); }
 html[data-theme="night"] .composer:focus-within { box-shadow: 0 6px 22px rgba(0, 0, 0, .35); }
+/* Files dragged over the composer zone: the card lights up. */
+.composer.dragging { border-color: var(--accent-2); background: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent-soft); }
+/* The file input stays invisible; the + button drives it. */
+.attach-input { display: none; }
+/* Pending attachment thumbnails, above the field. */
+.pending-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 4px 8px; }
+.pending-attach { position: relative; width: 64px; height: 64px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--bg); display: grid; place-items: center; overflow: hidden; }
+.pending-attach img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.pending-attach .pa-remove { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; border-radius: 50%; border: 0; background: var(--bg-raised); color: var(--ink); display: grid; place-items: center; padding: 0; box-shadow: var(--menu-sh); }
+.pending-attach .pa-remove svg { width: 12px; height: 12px; }
+/* Attached images in a user bubble, above the text. */
+.bubble .msg-img { display: block; max-width: 240px; max-height: 240px; border-radius: 10px; margin-bottom: 6px; object-fit: contain; }
 .composer-ta {
   width: 100%;
   border: 0;

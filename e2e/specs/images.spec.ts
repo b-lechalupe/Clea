@@ -12,7 +12,9 @@ const PORT = workerPort(8765)
 let stub: ChildProcess
 
 test.beforeAll(async () => {
-  stub = await startStub(PORT, { VISION_MODELS: '1' })
+  // LAST_SKIP_TITLE: the title request follows the first answer and
+  // would overwrite /last before the assertions read it.
+  stub = await startStub(PORT, { VISION_MODELS: '1', LAST_SKIP_TITLE: '1' })
 })
 
 test.afterAll(() => stub?.kill())
@@ -62,7 +64,9 @@ test('vision model: an image alone sends (no text part)', async ({ page }) => {
   await expect(page.getByTestId('pending-attach')).toHaveCount(1)
   await expect(page.getByTestId('send-btn')).toBeEnabled()
   await page.getByTestId('send-btn').click()
-  await expect(page.getByTestId('msg-assistant')).toBeVisible()
+  // Wait for the streamed echo: the placeholder is visible instantly,
+  // before the request even lands on the stub.
+  await expect(page.getByTestId('msg-assistant')).toContainText('You said:')
 
   const users = userMessages(await lastBody())
   expect(users).toHaveLength(1)
@@ -92,7 +96,7 @@ test('SVG goes out as a dedicated fenced text message, before the main one', asy
   await expect(page.getByTestId('pending-attach')).toHaveCount(1)
   await page.getByTestId('composer-input').fill('describe it')
   await page.getByTestId('send-btn').click()
-  await expect(page.getByTestId('msg-assistant')).toBeVisible()
+  await expect(page.getByTestId('msg-assistant')).toContainText('describe it"')
 
   const users = userMessages(await lastBody())
   expect(users).toHaveLength(2)
@@ -108,12 +112,12 @@ test('the same data URL rides every later request unchanged', async ({ page }) =
   })
   await page.getByTestId('composer-input').fill('first question')
   await page.getByTestId('send-btn').click()
-  await expect(page.getByTestId('msg-assistant')).toContainText('first question?"')
+  await expect(page.getByTestId('msg-assistant')).toContainText('first question"')
   const first = userMessages(await lastBody())
 
   await page.getByTestId('composer-input').fill('second question')
   await page.getByTestId('send-btn').click()
-  await expect(page.getByTestId('msg-assistant').last()).toContainText('second question?"')
+  await expect(page.getByTestId('msg-assistant').last()).toContainText('second question"')
   const second = userMessages(await lastBody())
   expect(second).toHaveLength(2)
   expect(second[0].content).toEqual(first[0].content)
@@ -121,6 +125,8 @@ test('the same data URL rides every later request unchanged', async ({ page }) =
 
 test('pasting several images adds them all; removing drops one', async ({ page }) => {
   await completeOnboarding(page, PORT, 'stub-vision-model')
+  // The paste handler consults the loaded model list — wait for it.
+  await expect(page.getByTestId('attach-btn')).toBeVisible()
   await page.evaluate(() => {
     const dt = new DataTransfer()
     dt.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'a.png', { type: 'image/png' }))

@@ -28,7 +28,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, onUpdated, ref, watch } from 'vue'
 import { t, tf, locale } from '../lib/i18n'
-import { modelName } from '../lib/llm'
+import { modelName, supportsImages } from '../lib/llm'
+import { svgMessageText } from '../lib/chat'
 import { useChatStore, type UiMessage } from '../stores/chat'
 import { useProjectsStore } from '../stores/projects'
 import { toast } from '../lib/toast'
@@ -138,6 +139,141 @@ watch(
 )
 const ta = ref<HTMLTextAreaElement | null>(null)
 const scrollBox = ref<HTMLElement | null>(null)
+
+// --- image attachments -------------------------------------------------------
+
+type PendingAttach = { kind: 'image'; name: string; src: string } | { kind: 'svg'; name: string; text: string }
+
+/** The files waiting in the composer, in the order they were added. */
+const pending = ref<PendingAttach[]>([])
+const attachInput = ref<HTMLInputElement | null>(null)
+/** True while files are dragged over the composer zone. */
+const dragging = ref(false)
+let dragDepth = 0
+
+/** The model in use, as the model menu sees it — the same lookup as the label. */
+const currentModel = computed(() => store.models.find((x) => x.id === conv.value?.model))
+/** The endpoint reports image input. A missing hint is never support. */
+const modelCanAttach = computed(() => !!currentModel.value && supportsImages(currentModel.value))
+/** The `+` only ever offers what the endpoint can take, never mid-stream. */
+const canAttach = computed(() => modelCanAttach.value && !store.isStreaming)
+
+const IMG_EXT = /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico|tiff?)$/i
+
+function isSvgFile(f: File): boolean {
+  return f.type === 'image/svg+xml' || /\.svg$/i.test(f.name)
+}
+
+/** An image the composer accepts: image/*, an empty type with an image
+ *  extension (some file managers paste those), nothing else. */
+function isImageFile(f: File): boolean {
+  return f.type.startsWith('image/') || (f.type === '' && IMG_EXT.test(f.name))
+}
+
+function addFile(f: File): void {
+  const r = new FileReader()
+  if (isSvgFile(f)) {
+    // SVG never becomes an image_url: it rides as fenced text (svgTurns).
+    r.onload = () => pending.value.push({ kind: 'svg', name: f.name, text: String(r.result ?? '') })
+    r.readAsText(f)
+  } else {
+    r.onload = () => pending.value.push({ kind: 'image', name: f.name, src: String(r.result ?? '') })
+    r.readAsDataURL(f)
+  }
+}
+
+function addFiles(files: File[]): void {
+  for (const f of files) if (isImageFile(f)) addFile(f)
+}
+
+function onAttachChange(e: Event): void {
+  const input = e.target as HTMLInputElement
+  addFiles(Array.from(input.files ?? []))
+  input.value = '' // the same file can be picked again
+}
+
+/** The files a paste carries: `clipboardData.files` first, then the
+ *  `items` (browsers fill one or the other), deduped by name|size|lastModified. */
+function clipboardFiles(cd: DataTransfer): File[] {
+  const out: File[] = []
+  const seen = new Set<string>()
+  const push = (f: File | null): void => {
+    if (!f) return
+    const key = `${f.name}|${f.size}|${f.lastModified}`
+    if (seen.has(key)) return
+    seen.add(key)
+    out.push(f)
+  }
+  for (let i = 0; i < cd.files.length; i++) push(cd.files[i])
+  for (let i = 0; i < cd.items.length; i++) {
+    const it = cd.items[i]
+    if (it.kind === 'file') push(it.getAsFile())
+  }
+  return out
+}
+
+/** The text/uri-list a paste carries, if any (a file-manager copy gives
+ *  locations, never contents). */
+function clipboardUris(cd: DataTransfer): string[] {
+  if (!cd.types.includes('text/uri-list')) return []
+  return cd
+    .getData('text/uri-list')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '' && !l.startsWith('#'))
+}
+
+function onComposerPaste(e: ClipboardEvent): void {
+  const cd = e.clipboardData
+  if (!cd) return
+  const files = clipboardFiles(cd)
+  if (files.length && modelCanAttach.value) {
+    e.preventDefault()
+    addFiles(files)
+    return
+  }
+  const uris = clipboardUris(cd)
+  // Only file locations and nothing usable: the contents never came with
+  // the copy — say how to actually get them in. Plain text and http(s)
+  // URIs paste normally (no preventDefault).
+  if (uris.length && uris.every((u) => u.startsWith('file://'))) {
+    e.preventDefault()
+    toast(t('chat.pasteFileHint'))
+  }
+}
+
+function dragHasFiles(e: DragEvent): boolean {
+  return !!e.dataTransfer?.types.includes('Files')
+}
+
+function onDragEnter(e: DragEvent): void {
+  if (!dragHasFiles(e)) return
+  e.preventDefault()
+  dragDepth++
+  dragging.value = true
+}
+
+function onDragOver(e: DragEvent): void {
+  if (!dragHasFiles(e)) return
+  e.preventDefault() // required for the drop to fire
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+}
+
+function onDragLeave(): void {
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (dragDepth === 0) dragging.value = false
+}
+
+function onDrop(e: DragEvent): void {
+  dragging.value = false
+  dragDepth = 0
+  if (!e.dataTransfer) return
+  const files = Array.from(e.dataTransfer.files)
+  if (files.length && modelCanAttach.value) {
+    e.preventDefault()
+    addFiles(files)
+  }
+}
 
 /**
  * Auto-grow the textarea (borderless, inside the card) up to 190px.
@@ -327,11 +463,19 @@ onUnmounted(() => {
 
 async function send(text?: string) {
   const body = (text ?? draft.value).trim()
-  // A compression in flight — the draft is kept, not sent.
-  if (!body || store.isStreaming || compressing.value) return
+  // A compression in flight — the draft is kept, not sent. Attachments
+  // alone are a sendable question: an image needs no text.
+  if ((!body && !pending.value.length) || store.isStreaming || compressing.value) return
   if (!text) draft.value = ''
+  const images: string[] = []
+  const svgTurns: string[] = []
+  for (const p of pending.value) {
+    if (p.kind === 'image') images.push(p.src)
+    else svgTurns.push(svgMessageText(p.name, p.text))
+  }
+  pending.value = []
   jumpToBottom() // a new user message re-sticks
-  await store.sendMessage(body)
+  await store.sendMessage(body, images, svgTurns)
 }
 
 const coarsePointer = useMediaQuery('(pointer: coarse)')
@@ -985,6 +1129,9 @@ function pickModel(id: string): void {
   if (!id) return
   modelOpen.value = false
   void store.setModel(id)
+  // The new model may not take images: the pending attachments go with it.
+  const m = store.models.find((x) => x.id === id)
+  if (!m || !supportsImages(m)) pending.value = []
 }
 
 // --- empty state --------------------------------------------------------------
@@ -1200,6 +1347,14 @@ watch(() => conv.value?.id, rollGreeting)
                 </form>
               </template>
               <div v-else class="bubble" :class="{ long: isLongMsg(msg.content), all: folded.has(msg.id) }">
+                <!-- Attached images, above the text. -->
+                <img
+                  v-for="(src, si) in msg.images"
+                  :key="si"
+                  class="msg-img"
+                  :src="src"
+                  :alt="t('chat.attachedImage')"
+                />
                 <div class="btx">{{ msg.content }}</div>
                 <button v-if="isLongMsg(msg.content)" class="link" type="button" @click="toggleFold(msg.id)">
                   {{ folded.has(msg.id) ? t('chat.showLess') : t('chat.showAll') }}
@@ -1496,7 +1651,14 @@ watch(() => conv.value?.id, rollGreeting)
         </div>
       </div>
 
-      <footer class="composer-zone">
+      <footer
+        class="composer-zone"
+        @paste="onComposerPaste"
+        @dragenter="onDragEnter"
+        @dragover="onDragOver"
+        @dragleave="onDragLeave"
+        @drop="onDrop"
+      >
         <!-- Floats over the composer while the user reads up mid-stream. -->
         <button
           v-if="store.messages.length > 0 && !stuck"
@@ -1515,7 +1677,26 @@ watch(() => conv.value?.id, rollGreeting)
           <Icon name="mask" fill="currentColor" stroke="none" fill-rule="evenodd" />
           <span>{{ t('chat.confidentialHint') }}</span>
         </div>
-        <div class="composer">
+        <div class="composer" :class="{ dragging }">
+          <!-- Pending attachments: thumbnails above the field, in the
+               order they were added. -->
+          <div v-if="pending.length" class="pending-strip" data-testid="pending-strip">
+            <div v-for="(p, i) in pending" :key="i" class="pending-attach" data-testid="pending-attach">
+              <img
+                :src="p.kind === 'svg' ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(p.text) : p.src"
+                :alt="p.name"
+              />
+              <button
+                type="button"
+                class="pa-remove"
+                data-testid="pending-remove"
+                :aria-label="t('chat.removeImage')"
+                @click="pending.splice(i, 1)"
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+          </div>
           <!-- Focusing the composer jumps the conversation to the
                bottom, so it is visible above the keyboard. -->
           <textarea
@@ -1530,6 +1711,28 @@ watch(() => conv.value?.id, rollGreeting)
           />
           <div class="comp-row">
             <div class="cr-left">
+              <!-- The + offers attachments only when the selected model
+                   reports image input (a missing hint is never support). -->
+              <input
+                ref="attachInput"
+                type="file"
+                accept="image/*"
+                multiple
+                class="attach-input"
+                data-testid="attach-input"
+                @change="onAttachChange"
+              />
+              <button
+                v-if="canAttach"
+                class="icon-btn"
+                type="button"
+                data-testid="attach-btn"
+                :aria-label="t('chat.attach')"
+                :title="t('chat.attach')"
+                @click="attachInput?.click()"
+              >
+                <Icon name="plus" />
+              </button>
               <!-- The model picker lives in the composer on every screen
                    size (v1; it was the topbar button on desktop). -->
               <Menu v-model="modelOpen" align="left" :label="t('chat.model')">
@@ -1565,7 +1768,7 @@ watch(() => conv.value?.id, rollGreeting)
                 class="send-btn"
                 type="button"
                 data-testid="send-btn"
-                :disabled="!draft.trim() || compressing"
+                :disabled="(!draft.trim() && !pending.length) || compressing"
                 :aria-label="t('chat.send')"
                 :title="t('chat.send')"
                 @click="send()"

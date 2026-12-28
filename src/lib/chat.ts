@@ -17,10 +17,20 @@
 import { tf } from './i18n.ts'
 import { toolActivity, type ToolCall, type ToolDefinition } from './tools.ts'
 
+/** One part of a multimodal user turn on the wire: plain text, or an
+ *  image as a data URL. Only user turns ever carry an array. */
+export type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
+
+/** The text of a wire content: the string itself, or the concatenation of
+ *  the text parts of an array (an image part carries no text). */
+export function contentText(content: string | ContentPart[]): string {
+  return typeof content === 'string' ? content : content.map((p) => (p.type === 'text' ? p.text : '')).join('')
+}
+
 /** One message in OpenAI chat format (the wire shape). */
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool'
-  content: string
+  content: string | ContentPart[]
   /**
    * Assistant history only: the model's own reasoning from that turn,
    * re-sent as `reasoning_content` (the llama.cpp / DeepSeek field name,
@@ -40,6 +50,9 @@ export interface ChatMessage {
 export interface HistoryTurn {
   role: 'user' | 'assistant'
   content: string
+  /** the user turn's image attachments — data URLs, re-sent verbatim in
+   *  every later request. User turns only; assistant turns ignore them. */
+  images?: string[]
   reasoning?: string
   toolTrace?: ChatMessage[]
   /** A failed request. Not part of the model's context. */
@@ -91,18 +104,28 @@ export function toWireHistory(turns: HistoryTurn[], replayTools: boolean): ChatM
     })
     .flatMap((m) => {
       const trace = replayTools ? m.toolTrace ?? [] : []
-      if (m.content === '') return trace // nothing was said — the history ends at the tool results
+      // Assistant turns never carry images on the wire — only user turns do.
+      const images = m.role === 'user' ? m.images ?? [] : []
+      if (m.content === '' && images.length === 0) return trace // nothing was said — the history ends at the tool results
       let content = m.content
       // Sticky date marks, rendered here and NOWHERE else. The prefix is
       // a pure function of the stored rows, so once a mark appears it
       // appears in every later request (prompt-cache law): the first user
       // turn is always stamped; afterwards only a calendar-day flip stamps.
-      if (m.role === 'user' && m.createdAt !== undefined) {
+      if (m.role === 'user' && m.createdAt !== undefined && content !== '') {
         const day = dateMark(m.createdAt).slice(0, 10) // YYYY-MM-DD
         if (lastMark === null || day !== lastMark) {
           content = `[${dateMark(m.createdAt)}] ${content}`
           lastMark = day
         }
+      }
+      // A user turn WITH images goes on the wire as a content-part array:
+      // the (date-stamped) text first — omitted entirely when empty — then
+      // one image_url per data URL, verbatim, in order.
+      if (images.length > 0) {
+        const parts: ContentPart[] = content !== '' ? [{ type: 'text', text: content }] : []
+        for (const url of images) parts.push({ type: 'image_url', image_url: { url } })
+        return [...trace, { role: m.role, content: parts }]
       }
       return [
         ...trace,
@@ -115,6 +138,13 @@ export function toWireHistory(turns: HistoryTurn[], replayTools: boolean): ChatM
         },
       ]
     })
+}
+
+/** An SVG attachment is NOT an image_url: the model receives it as a
+ *  plain text turn — the file name, then the source in a fenced ```svg
+ *  block — sent BEFORE the main message. */
+export function svgMessageText(name: string, svg: string): string {
+  return `${name}\n\`\`\`svg\n${svg.trim()}\n\`\`\``
 }
 
 interface StreamChatOptions {

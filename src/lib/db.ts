@@ -93,6 +93,10 @@ export interface MessageRow {
   conversationId: string
   role: 'user' | 'assistant'
   content: string
+  /** the user turn's image attachments — data URLs, verbatim, re-sent in
+   *  every later request. User rows only. Non-indexed field: old rows
+   *  simply lack it, no version bump. */
+  images?: string[]
   /** Model that produced the message (assistant only), for display. */
   model?: string
   /** The model's reasoning ("thinking") text, when it emitted any.

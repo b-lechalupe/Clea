@@ -129,3 +129,15 @@ export function isEmbeddingModel(m: ModelInfo): boolean {
   if (type === 'embedding') return true
   return /embed/i.test(m.id)
 }
+
+/**
+ * True when the model can SEE images: `architecture.input_modalities`
+ * (llama-swap / OpenRouter shape) must be an array containing exactly
+ * 'image'. Absent architecture, non-array, empty, or differently-cased
+ * entries are false — a missing hint is NEVER read as support, so the
+ * composer's `+` only ever offers what the endpoint can take.
+ */
+export function supportsImages(m: ModelInfo): boolean {
+  const mods = (m.architecture as { input_modalities?: unknown } | undefined)?.input_modalities
+  return Array.isArray(mods) && mods.includes('image')
+}

@@ -116,6 +116,10 @@ export interface UiMessage {
   parentMid?: string | null
   role: 'user' | 'assistant'
   content: string
+  /** the user turn's image attachments — data URLs, verbatim, re-sent in
+   *  every later request (toWireHistory turns them into image_url parts).
+   *  User messages only. */
+  images?: string[]
   /** persisted creation time — the wire history stamps user turns
    *  from it at serialization only. Must equal the stored row's. */
   createdAt?: number
@@ -157,6 +161,7 @@ function rowToUi(r: MessageRow): UiMessage {
     mid: r.mid,
     role: r.role,
     content: r.content,
+    images: r.images,
     createdAt: r.createdAt,
     model: r.model,
     reasoning: r.reasoning,
@@ -492,15 +497,16 @@ export const useChatStore = defineStore('chat', {
       }
     },
 
-    /** Send a user message and stream the assistant answer. */
-    async sendMessage(text: string): Promise<void> {
+    /** Send a user message and stream the assistant answer. `images` are
+     *  data URLs riding on the main question; `svgTurns` are pre-built SVG
+     *  text turns (svgMessageText) sent BEFORE it, one user message each. */
+    async sendMessage(text: string, images: string[] = [], svgTurns: string[] = []): Promise<void> {
       const content = text.trim()
-      if (!content || this.isStreaming || this.compressingActive) return
+      if ((!content && !images.length && !svgTurns.length) || this.isStreaming || this.compressingActive) return
 
       let conv = this.activeConversation
       if (!conv) conv = await this.createConversation(false)
 
-      const userId = uid()
       // CreatedAt is captured ONCE here and stored with the row — the
       // in-memory turn and the persisted row must stamp identically.
       const now = Date.now()
@@ -508,8 +514,25 @@ export const useChatStore = defineStore('chat', {
       // message of the path, `null` on an empty conversation. Sending while
       // an old branch is shown appends THERE, which also makes this branch
       // the newest one.
-      const parentMid = this.messages[this.messages.length - 1]?.mid ?? null
-      const userMsg: UiMessage = { id: userId, mid: userId, role: 'user', content, createdAt: now, parentMid }
+      let parentMid = this.messages[this.messages.length - 1]?.mid ?? null
+      // One user message per SVG turn, chained in order — each hangs under
+      // the previous one, the first under the shown tip.
+      const svgMsgs: UiMessage[] = []
+      for (const svgText of svgTurns) {
+        const id = uid()
+        svgMsgs.push({ id, mid: id, role: 'user', content: svgText, createdAt: now, parentMid })
+        parentMid = id
+      }
+      const userId = uid()
+      const userMsg: UiMessage = {
+        id: userId,
+        mid: userId,
+        role: 'user',
+        content,
+        ...(images.length ? { images } : {}),
+        createdAt: now,
+        parentMid,
+      }
       const assistantId = uid()
       const assistant: UiMessage = {
         id: assistantId,
@@ -521,8 +544,8 @@ export const useChatStore = defineStore('chat', {
         createdAt: Date.now(),
         parentMid: userId,
       }
-      this.nodes.push(userMsg, assistant)
-      this.messages.push(userMsg, assistant)
+      this.nodes.push(...svgMsgs, userMsg, assistant)
+      this.messages.push(...svgMsgs, userMsg, assistant)
       // Capture the array and the placeholder (the reactive element,
       // see the note on runAssistant) synchronously, before any await — a
       // conversation switch during the DB round-trips below must not
@@ -544,17 +567,23 @@ export const useChatStore = defineStore('chat', {
             await db.conversations.put(plainDeep(conv))
           }
           // Mid: sync identity — a fresh UUID, also the UI message id.
-          await db.messages.add({
-            conversationId: conv.id,
-            role: 'user',
-            content,
-            mid: userMsg.id,
-            createdAt: now,
-            parentMid,
-          })
-          // The question is the provisional title immediately, so the
+          // Every user message of this send lands in the SAME transaction:
+          // the SVG turns first (in order), then the main question.
+          for (const m of [...svgMsgs, userMsg]) {
+            await db.messages.add({
+              conversationId: conv.id,
+              role: 'user',
+              content: m.content,
+              ...(m.images?.length ? { images: m.images } : {}),
+              mid: m.id,
+              createdAt: now,
+              parentMid: m.parentMid,
+            })
+          }
+          // The first question is the provisional title immediately, so the
           // top bar is never "New conversation" while a thinking model dawdles.
-          if (!conv.title) conv.title = content.length > 40 ? content.slice(0, 40) + '…' : content
+          const titleFrom = svgMsgs.length ? svgMsgs[0].content : content
+          if (!conv.title && titleFrom) conv.title = titleFrom.length > 40 ? titleFrom.slice(0, 40) + '…' : titleFrom
           this.touch(conv)
         })
       }
@@ -906,6 +935,7 @@ export const useChatStore = defineStore('chat', {
         const turns: HistoryTurn[] = path.map((r) => ({
           role: r.role,
           content: r.content,
+          images: r.images,
           reasoning: r.reasoning,
           toolTrace: r.toolTrace,
           createdAt: r.createdAt,
