@@ -133,12 +133,26 @@ const MODELS = [
   // MANY_MODELS=n: n more chat models, so the picker shows its filter
   // (it does above 8 chat models).
   ...Array.from({ length: Number(process.env.MANY_MODELS ?? 0) }, (_, i) => ({ id: `stub-model-${i + 1}`, object: 'model' })),
+  // VISION_MODELS=1: a vision model (architecture.input_modalities
+  // includes 'image') and a text-only one, for the image-attachment
+  // tests. Off by default: other specs count the listed models.
+  ...(process.env.VISION_MODELS === '1'
+    ? [
+        { id: 'stub-vision-model', object: 'model', name: 'Stub Vision',
+          architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] } },
+        { id: 'stub-text-model', object: 'model', name: 'Stub Text',
+          architecture: { input_modalities: ['text'], output_modalities: ['text'] } },
+      ]
+    : []),
 ]
 
 function lastUserMessage(messages) {
   for (let i = (messages ?? []).length - 1; i >= 0; i--) {
     if (messages[i].role === 'user') {
-      const content = messages[i].content ?? ''
+      // Multipart content (image attachments): the text parts, joined.
+      const content = Array.isArray(messages[i].content)
+        ? messages[i].content.filter((p) => p.type === 'text').map((p) => p.text).join('\n')
+        : (messages[i].content ?? '')
       // The app stamps the first user turn of a conversation with
       // `[YYYY-MM-DD HH:MM] ` on the wire — strip it so matchers compare
       // what the user actually typed.
@@ -162,7 +176,7 @@ function lastReasoningInHistory(messages) {
 function lastAssistantInHistory(messages) {
   for (let i = (messages ?? []).length - 1; i >= 0; i--) {
     const m = messages[i]
-    if (m.role === 'assistant' && m.content) return m.content
+    if (m.role === 'assistant' && typeof m.content === 'string' && m.content) return m.content
   }
   return ''
 }

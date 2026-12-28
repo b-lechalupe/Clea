@@ -1,0 +1,148 @@
+// Image attachments: the `+` shows only when the selected model lists
+// 'image' in architecture.input_modalities; raster files ride the wire
+// as image_url parts with their data URL verbatim (and again, unchanged,
+// on later turns); an SVG goes out as a dedicated fenced text message.
+// The stub runs with VISION_MODELS=1 (stub-vision-model / stub-text-model).
+import { test, expect, type ChildProcess } from '@playwright/test'
+import { startStub, completeOnboarding } from '../helpers/stub'
+import { workerPort } from '../helpers/ports'
+
+const PORT = workerPort(8765)
+
+let stub: ChildProcess
+
+test.beforeAll(async () => {
+  stub = await startStub(PORT, { VISION_MODELS: '1' })
+})
+
+test.afterAll(() => stub?.kill())
+
+// 1x1 transparent PNG.
+const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8zQ8AAwMCAO+ip1sAAAAASUVORK5CYII='
+const PNG_URL = `data:image/png;base64,${PNG_B64}`
+const SVG_TEXT = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>'
+
+async function lastBody() {
+  const res = await fetch(`http://127.0.0.1:${PORT}/last`)
+  return JSON.parse(await res.text()) as { messages: { role: string; content: unknown }[] }
+}
+
+const userMessages = (body: { messages: { role: string; content: unknown }[] }) =>
+  body.messages.filter((m) => m.role === 'user')
+
+const stripMark = (s: string) => s.replace(/^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\] /, '')
+
+test('vision model: attach an image, send, wire carries text then image_url', async ({ page }) => {
+  await completeOnboarding(page, PORT, 'stub-vision-model')
+  await expect(page.getByTestId('attach-btn')).toBeVisible()
+
+  await page.getByTestId('attach-input').setInputFiles({
+    name: 'dot.png', mimeType: 'image/png', buffer: Buffer.from(PNG_B64, 'base64'),
+  })
+  await expect(page.getByTestId('pending-attach')).toHaveCount(1)
+
+  await page.getByTestId('composer-input').fill('What is this?')
+  await page.getByTestId('send-btn').click()
+  await expect(page.getByTestId('msg-assistant')).toContainText('What is this?"')
+
+  const users = userMessages(await lastBody())
+  expect(users).toHaveLength(1)
+  expect(users[0].content).toEqual([
+    { type: 'text', text: expect.stringContaining('What is this?') },
+    { type: 'image_url', image_url: { url: PNG_URL } },
+  ])
+  await expect(page.getByTestId('msg-user').locator('img')).toHaveCount(1)
+})
+
+test('vision model: an image alone sends (no text part)', async ({ page }) => {
+  await completeOnboarding(page, PORT, 'stub-vision-model')
+  await page.getByTestId('attach-input').setInputFiles({
+    name: 'dot.png', mimeType: 'image/png', buffer: Buffer.from(PNG_B64, 'base64'),
+  })
+  await expect(page.getByTestId('pending-attach')).toHaveCount(1)
+  await expect(page.getByTestId('send-btn')).toBeEnabled()
+  await page.getByTestId('send-btn').click()
+  await expect(page.getByTestId('msg-assistant')).toBeVisible()
+
+  const users = userMessages(await lastBody())
+  expect(users).toHaveLength(1)
+  expect(users[0].content).toEqual([{ type: 'image_url', image_url: { url: PNG_URL } }])
+})
+
+test('text-only and architecture-less models hide the + button', async ({ page }) => {
+  // Positive control first: visible on a vision model, so the hidden
+  // assertions below cannot pass vacuously on a missing button.
+  await completeOnboarding(page, PORT, 'stub-vision-model')
+  await expect(page.getByTestId('attach-btn')).toBeVisible()
+
+  await page.getByTestId('model-trigger').click()
+  await page.getByTestId('model-option-stub-text-model').click()
+  await expect(page.getByTestId('attach-btn')).toBeHidden()
+
+  await page.getByTestId('model-trigger').click()
+  await page.getByTestId('model-option-stub-chat-model').click()
+  await expect(page.getByTestId('attach-btn')).toBeHidden()
+})
+
+test('SVG goes out as a dedicated fenced text message, before the main one', async ({ page }) => {
+  await completeOnboarding(page, PORT, 'stub-vision-model')
+  await page.getByTestId('attach-input').setInputFiles({
+    name: 'diagram.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(SVG_TEXT),
+  })
+  await expect(page.getByTestId('pending-attach')).toHaveCount(1)
+  await page.getByTestId('composer-input').fill('describe it')
+  await page.getByTestId('send-btn').click()
+  await expect(page.getByTestId('msg-assistant')).toBeVisible()
+
+  const users = userMessages(await lastBody())
+  expect(users).toHaveLength(2)
+  expect(stripMark(String(users[0].content))).toBe(`diagram.svg\n\`\`\`svg\n${SVG_TEXT}\n\`\`\``)
+  expect(users[1].content).toBe('describe it')
+  await expect(page.getByTestId('msg-user')).toHaveCount(2)
+})
+
+test('the same data URL rides every later request unchanged', async ({ page }) => {
+  await completeOnboarding(page, PORT, 'stub-vision-model')
+  await page.getByTestId('attach-input').setInputFiles({
+    name: 'dot.png', mimeType: 'image/png', buffer: Buffer.from(PNG_B64, 'base64'),
+  })
+  await page.getByTestId('composer-input').fill('first question')
+  await page.getByTestId('send-btn').click()
+  await expect(page.getByTestId('msg-assistant')).toContainText('first question?"')
+  const first = userMessages(await lastBody())
+
+  await page.getByTestId('composer-input').fill('second question')
+  await page.getByTestId('send-btn').click()
+  await expect(page.getByTestId('msg-assistant').last()).toContainText('second question?"')
+  const second = userMessages(await lastBody())
+  expect(second).toHaveLength(2)
+  expect(second[0].content).toEqual(first[0].content)
+})
+
+test('pasting several images adds them all; removing drops one', async ({ page }) => {
+  await completeOnboarding(page, PORT, 'stub-vision-model')
+  await page.evaluate(() => {
+    const dt = new DataTransfer()
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'a.png', { type: 'image/png' }))
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'b.png', { type: 'image/png' }))
+    document.querySelector('[data-testid="composer-input"]')!.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }),
+    )
+  })
+  await expect(page.getByTestId('pending-attach')).toHaveCount(2)
+  await page.getByTestId('pending-remove').first().click()
+  await expect(page.getByTestId('pending-attach')).toHaveCount(1)
+})
+
+test('switching to a text-only model clears pending attachments', async ({ page }) => {
+  await completeOnboarding(page, PORT, 'stub-vision-model')
+  await page.getByTestId('attach-input').setInputFiles({
+    name: 'dot.png', mimeType: 'image/png', buffer: Buffer.from(PNG_B64, 'base64'),
+  })
+  await expect(page.getByTestId('pending-attach')).toHaveCount(1)
+
+  await page.getByTestId('model-trigger').click()
+  await page.getByTestId('model-option-stub-text-model').click()
+  await expect(page.getByTestId('pending-attach')).toHaveCount(0)
+  await expect(page.getByTestId('attach-btn')).toBeHidden()
+})
