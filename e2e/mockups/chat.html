@@ -306,14 +306,14 @@ html[data-theme="dark"] .grain { mix-blend-mode: screen; opacity: .06; }
 }
 .comp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; }
 .comp-left { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.attach-btn { width: 36px; height: 36px; flex-shrink: 0; }
-.attach-btn svg { width: 19px; height: 19px; }
+.attach-btn { width: 36px; height: 36px; min-height: 36px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 0; }
+.attach-btn svg { width: 20px; height: 20px; }
+.composer.dragging { border-color: var(--accent-2); background: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent-soft); }
 .attach-strip { display: flex; flex-wrap: wrap; gap: 10px; padding: 2px 2px 8px; }
 .att { position: relative; width: 64px; margin: 0; }
 .att img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line-2); display: block; }
 .att .att-x { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--bg); border: 0; padding: 0; cursor: pointer; }
 .att .att-x svg { width: 12px; height: 12px; }
-.att figcaption { font-size: 11px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 64px; margin-top: 4px; }
 .uimgs { display: grid; gap: 8px; margin-bottom: 8px; }
 .uimgs img { max-width: 280px; max-height: 280px; width: auto; height: auto; border-radius: 12px; display: block; }
 .send-btn {
@@ -736,7 +736,7 @@ button.lnb:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
       <div class="strip tl" id="tools" hidden><i data-i="warn"></i><span>This model doesn't support tools — Clea's memory features are off.</span><button class="icon-btn" id="toolsX" aria-label="Dismiss"><i data-i="x"></i></button></div>
       <div class="strip" id="strip" hidden><i data-i="mask"></i><span>Nothing is kept here, but your messages are sent to the model.</span></div>
       <form class="composer" id="form"><div class="attach-strip" id="attachStrip" hidden></div><textarea class="composer-ta" id="ta" rows="1" aria-label="Your message" placeholder="Message Clea…"></textarea>
-        <div class="comp-row"><span class="comp-left"><button type="button" class="icon-btn attach-btn" id="attach" aria-label="Attach image" title="Attach image"><i data-i="img"></i></button><input type="file" id="file" accept="image/*" multiple hidden><button type="button" class="mdl" id="mdl" aria-haspopup="menu" aria-expanded="false"></button></span><button class="send-btn" id="send" aria-label="Send" disabled><i data-i="send"></i></button></div></form>
+        <div class="comp-row"><span class="comp-left"><button type="button" class="icon-btn attach-btn" id="attach" aria-label="Attach image" title="Attach image"><i data-i="plus"></i></button><input type="file" id="file" accept="image/*" multiple hidden><button type="button" class="mdl" id="mdl" aria-haspopup="menu" aria-expanded="false"></button></span><button class="send-btn" id="send" aria-label="Send" disabled><i data-i="send"></i></button></div></form>
     </div>
   </main>
 </div>
@@ -868,10 +868,10 @@ const md = text => ({ k:'md', text }), think = (s, text) => ({ k:'think', s, tex
 const sample = () => [U('Hello'), A([md('Hello! What are we working on?')])];
 const C = (p, t, d, msgs = 2) => ({ id:'c' + ++n, p, t, at: now - d * D, msgs: msgs ? sample() : [] });
 let convs = [C('meridian','Prepare the Tuesday meeting',0),C('meridian','Quote for the Vasseur bookshop: short and detailed versions',0),C('meridian','Meridian thread summary',1),C('meridian','Invoice 0412 follow-up',9),C('meridian','Questions about embeddings',12),C('meridian','Client interview outline',20),C('root','Gift ideas',0),C('root','Plan the week',1),C('redesign','Site tree',3)];
-// [id, in memory, accepts images — architecture.input_modalities includes "image"]
-const models = [['qwen3:32b',1,true],['llama3.1:8b',0,false],['mistral-small-3.1',0,true]];
+// [id, in memory, accepts images — architecture.input_modalities includes "image"; undefined = unknown, button hidden]
+const models = [['qwen3:32b',1,true],['llama3.1:8b',0,false],['mistral-small-3.1',0,true],['local/custom',0]];
 let active = 'meridian', cur = convs[0], model = 'qwen3:32b', noAsk = false;
-let pending = []; const MAX_IMG = 4;
+let pending = [];
 const supportsImages = () => models.find(x => x[0] === model)?.[2] === true;
 const gs = $('#app'), proj = id => projects.find(p => p.id === id);
 const nsIco = k => `<span class="wi-ico${k === 'root' ? ' home' : ''}" aria-hidden="true">` + (k === 'root' ? '<svg viewBox="0 0 32 32" fill="none"><g stroke="currentColor" stroke-width="4.6" stroke-linecap="round"><line x1="16" y1="4" x2="16" y2="11.5"/><line x1="16" y1="20.5" x2="16" y2="28"/><line x1="4" y1="16" x2="11.5" y2="16"/><line x1="20.5" y1="16" x2="28" y2="16"/><line x1="19.2" y1="12.8" x2="22.7" y2="9.3"/><line x1="9.3" y1="9.3" x2="12.8" y2="12.8"/><line x1="12.8" y1="19.2" x2="9.3" y2="22.7"/><line x1="19.2" y1="19.2" x2="22.7" y2="22.7"/></g></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4l2 2.5h7A2.5 2.5 0 0 1 21 9v8.5A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-11Z"/></svg>') + '</span>';
@@ -976,7 +976,7 @@ addEventListener('resize', () => closeMenu()); $('#sbScroll').addEventListener('
 const convItems = c => c.conf ? [...(c.msgs.length ? [{ i:'save', l:'Save conversation', f:() => askKeep(c) }] : []), { i:'trash', l:'Delete', bad:true, f:() => del(c) }] : [{ i:'pen', l:'Rename', f:() => rename(c) }, { i:'trash', l:'Delete', bad:true, f:() => del(c) }];
 const convMenu = (c, a) => openMenu(a, title(c), [{ items:convItems(c) }]);
 $('#ctx').onclick = e => openMenu(e.currentTarget, title(cur), [...(cur.msgs.length || cur.conf ? [{ t:'Conversation', items:convItems(cur) }] : []), { t:'Project ' + proj(active).name, items:[{ i:'general', l:'Project settings', f:() => go(() => projSettings(active)) }, { i:'folder', l:'Switch project', f:allProjects }] }]);
-$('#mdl').onclick = e => openMenu(e.currentTarget, 'Model', [{ items:models.map(([m,l,v]) => ({ l:m, s:(v ? 'Vision · ' : '') + (l ? 'In memory' : 'To load'), on:m === model, f:() => { if (m !== model && !v && pending.length) { pending = []; toast('Images removed: this model doesn’t accept images.'); } model = m; render(); $('#mdl').focus(); } })) }]);
+$('#mdl').onclick = e => openMenu(e.currentTarget, 'Model', [{ items:models.map(([m,l,v]) => ({ l:m, s:l ? 'In memory' : 'To load', on:m === model, f:() => { if (m !== model && v !== true && pending.length) { pending = []; toast('Images removed: this model doesn’t accept images.'); } model = m; render(); $('#mdl').focus(); } })) }]);
 
 /* ---- dialogs ---- */
 function nameSheet(head, label, value, ok, done) {
@@ -1112,34 +1112,50 @@ $('#jump').onclick = () => { jump(); $('#ta').focus(); };
 /* ---- composer ---- */
 function bar() {
   const s = $('#send'), on = !!cur.run; s.classList.toggle('stop', on); s.innerHTML = ic(on ? 'stop' : 'send'); s.setAttribute('aria-label', on ? 'Stop' : 'Send'); s.title = on ? 'Stop' : 'Send'; s.disabled = !on && !$('#ta').value.trim() && !pending.length; $('#mdl').disabled = on;
-  const ab = $('#attach'); ab.disabled = on || !supportsImages(); ab.title = supportsImages() ? 'Attach image' : 'This model doesn’t accept images';
+  const ab = $('#attach'); ab.hidden = on || !supportsImages();
   $('#tools').hidden = !cur.noTools; const ta = $('#ta'); if (!CSS.supports('field-sizing','content')) { ta.style.height = 'auto'; ta.style.height = Math.min(190, ta.scrollHeight) + 'px'; }
   renderAttach();
 }
+const previewSrc = im => im.kind === 'svg' ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(im.text) : im.src;
 function renderAttach() {
   const strip = $('#attachStrip'); strip.hidden = !pending.length;
-  strip.innerHTML = pending.map((im,i) => `<figure class="att"><img src="${im.src}" alt=""><figcaption>${esc(im.name)}</figcaption><button type="button" class="att-x" data-i="${i}" aria-label="Remove ${esc(im.name)}">${ic('x')}</button></figure>`).join('');
+  strip.innerHTML = pending.map((im,i) => `<figure class="att"><img src="${previewSrc(im)}" alt=""><button type="button" class="att-x" data-i="${i}" aria-label="Remove image ${i + 1}">${ic('x')}</button></figure>`).join('');
   strip.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { pending.splice(+b.dataset.i, 1); bar(); });
 }
 function addFiles(files) {
-  if (!supportsImages()) { toast('This model doesn’t accept images.'); return; }
+  if (!supportsImages()) return;
   const imgs = [...files].filter(f => f.type.startsWith('image/'));
   if (imgs.length && imgs.length !== files.length) toast('Only image files can be attached.');
   if (!imgs.length) return;
-  if (pending.length + imgs.length > MAX_IMG) toast(`Up to ${MAX_IMG} images at a time.`);
-  imgs.slice(0, Math.max(0, MAX_IMG - pending.length)).forEach(f => { const r = new FileReader(); r.onload = () => { pending.push({ name:f.name, size:f.size, src:String(r.result) }); bar(); }; r.readAsDataURL(f); });
+  imgs.forEach(f => {
+    if (f.type === 'image/svg+xml' || /\.svg$/i.test(f.name)) {
+      const r = new FileReader(); r.onload = () => { pending.push({ kind:'svg', name:f.name, text:String(r.result) }); bar(); }; r.readAsText(f);
+    } else {
+      const r = new FileReader(); r.onload = () => { pending.push({ kind:'image', name:f.name, size:f.size, src:String(r.result) }); bar(); }; r.readAsDataURL(f);
+    }
+  });
 }
 $('#attach').onclick = () => $('#file').click();
 $('#file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
-$('#ta').onpaste = e => { const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); addFiles(files); } };
+function filesFromClipboard(e) {
+  const cd = e.clipboardData; if (!cd) return [];
+  const seen = new Set(), out = [];
+  const take = f => { if (f && !seen.has(f.name + '|' + f.size + '|' + f.lastModified)) { seen.add(f.name + '|' + f.size + '|' + f.lastModified); out.push(f); } };
+  [...cd.files || []].forEach(take);
+  [...cd.items || []].filter(it => it.kind === 'file').forEach(it => take(it.getAsFile()));
+  return out;
+}
+$('#ta').onpaste = e => { const files = filesFromClipboard(e); if (files.length) { e.preventDefault(); addFiles(files); } };
 const zone = document.querySelector('.composer-zone');
-zone.ondragover = e => e.preventDefault();
-zone.ondrop = e => { e.preventDefault(); if (e.dataTransfer?.files.length) addFiles(e.dataTransfer.files); };
+zone.ondragenter = e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); $('#form').classList.add('dragging'); } };
+zone.ondragover = e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); $('#form').classList.add('dragging'); } };
+zone.ondragleave = e => { if (!zone.contains(e.relatedTarget)) $('#form').classList.remove('dragging'); };
+zone.ondrop = e => { e.preventDefault(); $('#form').classList.remove('dragging'); if (e.dataTransfer?.files.length) addFiles(e.dataTransfer.files); };
 $('#ta').oninput = e => { cur.draft = e.target.value; bar(); }; $('#ta').onfocus = () => { if (cur.msgs.length) jump(); };
 /* Desktop: Enter sends. Mobile: Enter inserts a newline. */
 $('#ta').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !isMobile()) { e.preventDefault(); if (!cur.run) $('#form').requestSubmit(); } };
 $('#send').onclick = e => { if (cur.run) { e.preventDefault(); cur.run.stop = true; } };
-$('#form').onsubmit = e => { e.preventDefault(); const v = val('ta'); if ((!v && !pending.length) || cur.run) return; const imgs = pending; const c = cur; if (!c.t && !c.conf) c.t = (v || imgs[0].name || 'Image').slice(0,60); c.msgs.push(U(v, imgs)); c.at = Date.now(); if (!convs.includes(c)) convs.push(c); $('#ta').value = ''; c.draft = ''; pending = []; editing = null; stuck = true; reply(c, imgs.length ? [{ k:'load', text:`Loading ${model}…`, ms:350 }, { k:'md', text:`I can see the ${imgs.length} image${imgs.length > 1 ? 's' : ''} you attached (${imgs.map(i => i.name).join(', ')}). In the real app, this is where the model describes what it sees.` }] : undefined); };
+$('#form').onsubmit = e => { e.preventDefault(); const v = val('ta'); if ((!v && !pending.length) || cur.run) return; const svgs = pending.filter(im => im.kind === 'svg'), imgs = pending.filter(im => im.kind !== 'svg'); const c = cur; if (!c.t && !c.conf) c.t = (v || pending[0].name || 'Image').slice(0,60); svgs.forEach(im => c.msgs.push(U(`${im.name}\n\`\`\`svg\n${im.text}\n\`\`\``))); if (v || imgs.length) c.msgs.push(U(v, imgs)); c.at = Date.now(); if (!convs.includes(c)) convs.push(c); $('#ta').value = ''; c.draft = ''; pending = []; editing = null; stuck = true; reply(c, (imgs.length || svgs.length) ? [{ k:'load', text:`Loading ${model}…`, ms:350 }, { k:'md', text:`I can see what you attached (${[...imgs, ...svgs].map(i => i.name).join(', ')}). In the real app, this is where the model describes what it sees.` }] : undefined); };
 $('#toolsX').onclick = () => { cur.noTools = false; bar(); $('#ta').focus(); };
 
 /* ---- simulated answer ---- */
@@ -1231,10 +1247,11 @@ const script = c => [{ k:'load', text:`Loading ${model}…`, ms:models.find(x =>
 const past = () => [U('Can we review where the invoice 0412 follow-up stands?'), A([T.conv, T.mcp, md('The follow-up went out nine days ago, no reply. The linked ticket is still open.\n\n- Next follow-up: **tomorrow**\n- Tone: firm, but courteous')].map(p => ({ ...p }))), U('What loan term for €12,000 of equipment at 3.6%?'), A([think(12, REASON), { ...T.search }, md(RICH), { ...T.upd }, md('I noted the chosen term in the wiki.')])];
 const fresh = (x = {}) => { if (cur.run) cur.run.stop = true; convs = convs.filter(c => c !== cur || !c.conf && !c.demo); cur = { id:'c' + ++n, p:active, t:x.conf ? '' : 'Ready for the equipment', at:Date.now(), msgs:[], demo:true, ...x }; convs.push(cur); editing = null; stuck = true; return cur; };
 const Q = () => U('What loan term for €12,000 of equipment at 3.6%?');
-const DEMO_IMG = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 170" font-family="sans-serif" font-size="15"><rect x="20" y="20" width="300" height="34" rx="6" fill="#3F5B3A"/><rect x="20" y="68" width="180" height="34" rx="6" fill="#3F5B3A"/><rect x="20" y="116" width="90" height="34" rx="6" fill="#5E655C"/><text x="330" y="42">Equipment</text><text x="210" y="90">Software</text><text x="120" y="138">Misc</text></svg>`);
+const DEMO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 170" font-family="sans-serif" font-size="15"><rect x="20" y="20" width="300" height="34" rx="6" fill="#3F5B3A"/><rect x="20" y="68" width="180" height="34" rx="6" fill="#3F5B3A"/><rect x="20" y="116" width="90" height="34" rx="6" fill="#5E655C"/><text x="330" y="42">Equipment</text><text x="210" y="90">Software</text><text x="120" y="138">Misc</text></svg>`;
+const DEMO_IMG = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(DEMO_SVG);
 const states = {
   full() { fresh().msgs = past(); },
-  home() { fresh({ t:'' }); }, image() { const c = fresh({ t:'Budget chart' }); c.msgs = [U('What does this chart show?', [{ name:'budget.svg', src:DEMO_IMG }]), A([md('Three bars: **equipment** is the largest item, then software, then misc. The total comes to €22,800.')])]; pending = [{ name:'budget.svg', src:DEMO_IMG }]; }, stream() { const c = fresh(); c.msgs = [Q()]; reply(c); },
+  home() { fresh({ t:'' }); }, image() { const c = fresh({ t:'Budget chart' }); c.msgs = [U('What does this chart show?', [{ kind:'image', name:'budget.png', src:DEMO_IMG }]), A([md('Three bars: **equipment** is the largest item, then software, then misc. The total comes to €22,800.')])]; pending = [{ kind:'image', name:'budget.png', src:DEMO_IMG }]; }, svg() { const c = fresh({ t:'Budget chart (SVG)' }); c.msgs = [U(`diagram.svg\n\`\`\`svg\n${DEMO_SVG}\n\`\`\``), A([md('I read the SVG source: three bars — **equipment**, then software, then misc.')])]; pending = [{ kind:'svg', name:'diagram.svg', text:DEMO_SVG }]; }, stream() { const c = fresh(); c.msgs = [Q()]; reply(c); },
   load() { const c = fresh(); c.msgs = [Q()]; reply(c, [{ k:'load', text:'Loading mistral-small-3.1…', ms:1e9 }]); },
   think() { const c = fresh(); c.msgs = [Q()]; reply(c, [{ ...think(0, REASON), hang:true }]); },
   tool() { const c = fresh(); c.msgs = [Q()]; reply(c, [think(0, REASON.slice(0,80)), { ...T.search, ms:1e9 }]); },
@@ -1249,7 +1266,7 @@ const states = {
   prev() { fresh({ t:'Previews' }).msgs = [U('Show me the budget in several forms.'), A([md(PREV)])]; },
   conf() { const c = fresh({ conf:true }); c.msgs = [Q(), A([think(6, REASON), md('Here is the public rate card:\n\n![Rate card](https://images.example.com/rates.png)\n\nFor 36 months, a budget of €352 per month.')])]; },
 };
-const LABELS = [['full','Full conversation'],['stream','Live answer'],['home','Home'],['image','Send an image'],['load','Waiting: loading the model'],['think','Waiting: thinking'],['tool','Waiting: tool'],['stopped','Answer stopped'],['err','Error: server unreachable'],['err2','Error after a tool'],['notools','Tools unavailable'],['comprun','Compression running'],['comp','Conversation compressed'],['compfail','Compression failed'],['prev','Blocks with preview'],['long','Long pasted message'],['conf','Confidential']];
+const LABELS = [['full','Full conversation'],['stream','Live answer'],['home','Home'],['image','Send an image'],['svg','Send an SVG'],['load','Waiting: loading the model'],['think','Waiting: thinking'],['tool','Waiting: tool'],['stopped','Answer stopped'],['err','Error: server unreachable'],['err2','Error after a tool'],['notools','Tools unavailable'],['comprun','Compression running'],['comp','Conversation compressed'],['compfail','Compression failed'],['prev','Blocks with preview'],['long','Long pasted message'],['conf','Confidential']];
 $('#btnDemo').onclick = e => openMenu(e.currentTarget, 'Demo states', [{ items:LABELS.map(([k,l]) => ({ l, f:() => go(() => { states[k](); if (k !== 'compfail') render(); }) })) }]);
 
 function setTheme(t) { document.documentElement.dataset.theme = t; $('#btnTheme').innerHTML = ic(t === 'dark' ? 'sun' : 'moon'); $('#btnTheme').setAttribute('aria-label', t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'); }
