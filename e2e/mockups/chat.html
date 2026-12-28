@@ -1124,7 +1124,8 @@ function renderAttach() {
 }
 function addFiles(files) {
   if (!supportsImages()) return;
-  const imgs = [...files].filter(f => f.type.startsWith('image/'));
+  const isImage = f => f.type.startsWith('image/') || f.type === '' || /\.(png|jpe?g|webp|gif|svg|avif|bmp)$/i.test(f.name);
+  const imgs = [...files].filter(isImage);
   if (imgs.length && imgs.length !== files.length) toast('Only image files can be attached.');
   if (!imgs.length) return;
   imgs.forEach(f => {
@@ -1137,15 +1138,29 @@ function addFiles(files) {
 }
 $('#attach').onclick = () => $('#file').click();
 $('#file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+const listLike = list => { const out = []; if (!list) return out; for (let i = 0; i < list.length; i++) out.push(list[i]); return out; };
 function filesFromClipboard(e) {
   const cd = e.clipboardData; if (!cd) return [];
   const seen = new Set(), out = [];
   const take = f => { if (f && !seen.has(f.name + '|' + f.size + '|' + f.lastModified)) { seen.add(f.name + '|' + f.size + '|' + f.lastModified); out.push(f); } };
-  [...cd.files || []].forEach(take);
-  [...cd.items || []].filter(it => it.kind === 'file').forEach(it => take(it.getAsFile()));
+  listLike(cd.files).forEach(take);
+  // Firefox: clipboardData.files is often empty — the pasted image lives in items only.
+  listLike(cd.items).filter(it => it.kind === 'file').forEach(it => take(it.getAsFile()));
   return out;
 }
-$('#ta').onpaste = e => { const files = filesFromClipboard(e); if (files.length) { e.preventDefault(); addFiles(files); } };
+// File copied from a file manager (Nautilus): clipboard carries only a URI, no file content.
+function pasteFileURIs(e) {
+  const cd = e.clipboardData; if (!cd) return false;
+  let uris = ''; try { uris = cd.getData('text/uri-list') || ''; } catch {}
+  if (!uris && listLike(cd.items).some(it => it.type === 'text/uri-list')) return true;
+  const lines = uris.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  return lines.some(s => s.startsWith('file:')) && !lines.some(s => /^https?:\/\//.test(s));
+}
+document.querySelector('.composer-zone').addEventListener('paste', e => {
+  const files = filesFromClipboard(e);
+  if (files.length && supportsImages()) { e.preventDefault(); addFiles(files); return; }
+  if (pasteFileURIs(e)) { e.preventDefault(); toast('Firefox doesn’t give file contents from the file manager — drag the file into the composer or use the + button.'); }
+});
 const zone = document.querySelector('.composer-zone');
 zone.ondragenter = e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); $('#form').classList.add('dragging'); } };
 zone.ondragover = e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); $('#form').classList.add('dragging'); } };
