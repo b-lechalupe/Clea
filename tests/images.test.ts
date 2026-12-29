@@ -11,7 +11,7 @@
 import test from 'node:test'
 import assert from 'node:assert'
 import { supportsImages, type ModelInfo } from '../src/lib/llm.ts'
-import { svgMessageText, toWireHistory } from '../src/lib/chat.ts'
+import { toWireHistory } from '../src/lib/chat.ts'
 
 const t1a = Date.parse('2026-01-05T09:30:00')
 function mark(ts: number): string {
@@ -68,10 +68,3 @@ test('toWireHistory: images on an assistant turn are ignored (string content)', 
   assert.strictEqual(wire[0].content, 'answer')
 })
 
-test('svgMessageText: dedicated user message, name then fenced svg', () => {
-  assert.strictEqual(
-    svgMessageText('diagram.svg', '<svg viewBox="0 0 1 1"/>\n'),
-    'diagram.svg\n```svg\n<svg viewBox="0 0 1 1"/>\n```',
-  )
-  assert.strictEqual(svgMessageText('x.svg', '  <svg/>\n\n'), 'x.svg\n```svg\n<svg/>\n```')
-})

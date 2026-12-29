@@ -1,7 +1,8 @@
 // Image attachments: the `+` shows only when the selected model lists
 // 'image' in architecture.input_modalities; raster files ride the wire
 // as image_url parts with their data URL verbatim (and again, unchanged,
-// on later turns); an SVG goes out as a dedicated fenced text message.
+// on later turns); an SVG is rasterized to PNG at intake and rides the
+// same image_url path, as one user message with the other attachments.
 // The stub runs with VISION_MODELS=1 (stub-vision-model / stub-text-model).
 import { test, expect, type ChildProcess } from '@playwright/test'
 import { startStub, completeOnboarding } from '../helpers/stub'
@@ -22,7 +23,10 @@ test.afterAll(() => stub?.kill())
 // 1x1 transparent PNG.
 const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8zQ8AAwMCAO+ip1sAAAAASUVORK5CYII='
 const PNG_URL = `data:image/png;base64,${PNG_B64}`
-const SVG_TEXT = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>'
+const SVG_TEXT =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><rect width="200" height="100" fill="#336699"/></svg>'
+// An SVG with no dimensions at all cannot be rasterized.
+const SVG_NO_DIMS = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>'
 
 async function lastBody() {
   const res = await fetch(`http://127.0.0.1:${PORT}/last`)
@@ -88,7 +92,7 @@ test('text-only and architecture-less models hide the + button', async ({ page }
   await expect(page.getByTestId('attach-btn')).toBeHidden()
 })
 
-test('SVG goes out as a dedicated fenced text message, before the main one', async ({ page }) => {
+test('SVG is rasterized to a PNG image_url on the main user message', async ({ page }) => {
   await completeOnboarding(page, PORT, 'stub-vision-model')
   await page.getByTestId('attach-input').setInputFiles({
     name: 'diagram.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(SVG_TEXT),
@@ -98,11 +102,40 @@ test('SVG goes out as a dedicated fenced text message, before the main one', asy
   await page.getByTestId('send-btn').click()
   await expect(page.getByTestId('msg-assistant')).toContainText('describe it"')
 
+  const first = userMessages(await lastBody())
+  expect(first).toHaveLength(1)
+  expect(first[0].content).toEqual([
+    { type: 'text', text: expect.stringContaining('describe it') },
+    { type: 'image_url', image_url: { url: expect.stringMatching(/^data:image\/png;base64,/) } },
+  ])
+  await expect(page.getByTestId('msg-user')).toHaveCount(1)
+  await expect(page.getByTestId('msg-user').locator('img')).toHaveCount(1)
+
+  // The rasterized data URL is stored verbatim, like a raster file.
+  await page.getByTestId('composer-input').fill('second question')
+  await page.getByTestId('send-btn').click()
+  await expect(page.getByTestId('msg-assistant').last()).toContainText('second question"')
+  const second = userMessages(await lastBody())
+  expect(second).toHaveLength(2)
+  expect(second[0].content).toEqual(first[0].content)
+})
+
+test('an SVG with no dimensions is dropped, not sent as text', async ({ page }) => {
+  await completeOnboarding(page, PORT, 'stub-vision-model')
+  await page.getByTestId('attach-input').setInputFiles({
+    name: 'broken.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(SVG_NO_DIMS),
+  })
+  // Conversion is async: give it a moment to fail and drop the file.
+  await page.waitForTimeout(500)
+  await expect(page.getByTestId('pending-attach')).toHaveCount(0)
+
+  await page.getByTestId('composer-input').fill('hello')
+  await page.getByTestId('send-btn').click()
+  await expect(page.getByTestId('msg-assistant')).toContainText('hello"')
   const users = userMessages(await lastBody())
-  expect(users).toHaveLength(2)
-  expect(stripMark(String(users[0].content))).toBe(`diagram.svg\n\`\`\`svg\n${SVG_TEXT}\n\`\`\``)
-  expect(users[1].content).toBe('describe it')
-  await expect(page.getByTestId('msg-user')).toHaveCount(2)
+  expect(users).toHaveLength(1)
+  expect(typeof users[0].content).toBe('string')
+  expect(stripMark(String(users[0].content))).toBe('hello')
 })
 
 test('the same data URL rides every later request unchanged', async ({ page }) => {
