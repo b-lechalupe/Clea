@@ -140,13 +140,6 @@ export function toWireHistory(turns: HistoryTurn[], replayTools: boolean): ChatM
     })
 }
 
-/** An SVG attachment is NOT an image_url: the model receives it as a
- *  plain text turn — the file name, then the source in a fenced ```svg
- *  block — sent BEFORE the main message. */
-export function svgMessageText(name: string, svg: string): string {
-  return `${name}\n\`\`\`svg\n${svg.trim()}\n\`\`\``
-}
-
 interface StreamChatOptions {
   base: string
   apiKey: string

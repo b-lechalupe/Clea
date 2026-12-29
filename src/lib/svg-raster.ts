@@ -1,0 +1,87 @@
+// SVG attachments are rasterized to PNG at intake (ChatView.addFile), so
+// the model only ever sees image_url parts — the same path as a .png.
+//
+// parseSvgDimensions is pure string/regex work (no DOMParser) so it is
+// unit-testable in Node; rasterizeSvg needs the browser (Image + canvas)
+// and is covered by the e2e images spec. The SVG is loaded ONLY as a
+// data: URL through an Image element — never inline — so embedded scripts
+// and external resources stay inert.
+
+/** A numeric length attribute value: a plain number or number+px, single
+ *  or double quotes are the caller's business (the attr regex strips
+ *  them). Returns the number when positive and finite, else null. */
+function numericLength(value: string | null): number | null {
+  if (value === null) return null
+  const m = /^\s*(-?(?:\d+(?:\.\d*)?|\.\d+))(?:px)?\s*$/.exec(value)
+  if (!m) return null
+  const n = Number(m[1])
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
+/**
+ * The intrinsic dimensions of the FIRST `<svg ...>` opening tag, or null
+ * when the source gives none. width/height win when both are numeric
+ * lengths (plain number or number+px); otherwise viewBox (exactly four
+ * numbers, whitespace/comma separated) is the fallback. Percentages,
+ * zero/negative, non-numeric and malformed values never count — a
+ * dimensionless SVG cannot be rasterized, and null says so.
+ */
+export function parseSvgDimensions(svg: string): { width: number; height: number } | null {
+  const tag = /<svg\b[^>]*>/.exec(svg)?.[0]
+  if (!tag) return null
+  // Attribute names are matched case-sensitively (SVG is XML) and must
+  // start at a word boundary after whitespace — `data-width=` is not
+  // `width=`.
+  const attr = (name: string): string | null => {
+    const m = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag)
+    return m ? (m[1] ?? m[2] ?? null) : null
+  }
+  const width = numericLength(attr('width'))
+  const height = numericLength(attr('height'))
+  if (width !== null && height !== null) return { width, height }
+  const viewBox = attr('viewBox')
+  if (viewBox !== null) {
+    const parts = viewBox.trim().split(/[\s,]+/).filter((p) => p !== '')
+    if (parts.length === 4) {
+      const vw = Number(parts[2])
+      const vh = Number(parts[3])
+      if (Number.isFinite(vw) && Number.isFinite(vh) && vw > 0 && vh > 0) return { width: vw, height: vh }
+    }
+  }
+  return null
+}
+
+/**
+ * Rasterize an SVG source to a PNG data URL. The long edge is clamped to
+ * [1024, 2048] px (small SVGs upscale, huge ones downscale, aspect ratio
+ * preserved); the background is NOT filled, transparency is kept.
+ * Throws on any failure: no usable dimensions, image load error, or a
+ * draw/canvas error.
+ */
+export async function rasterizeSvg(svg: string): Promise<string> {
+  const dims = parseSvgDimensions(svg)
+  if (!dims) throw new Error('SVG has no usable dimensions')
+  const { width, height } = dims
+  // Without xmlns the Image element will not treat the source as SVG.
+  const source = /(?:^|\s)xmlns\s*=/.test(svg)
+    ? svg
+    : svg.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"')
+  const long = Math.max(width, height)
+  const scale = long < 1024 ? 1024 / long : long > 2048 ? 2048 / long : 1
+  const canvasWidth = Math.max(1, Math.round(width * scale))
+  const canvasHeight = Math.max(1, Math.round(height * scale))
+  const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source)
+  const img = new Image()
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve()
+    img.onerror = () => reject(new Error('SVG image failed to load'))
+    img.src = url
+  })
+  const canvas = document.createElement('canvas')
+  canvas.width = canvasWidth
+  canvas.height = canvasHeight
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('canvas 2d context unavailable')
+  ctx.drawImage(img, 0, 0, canvasWidth, canvasHeight)
+  return canvas.toDataURL('image/png')
+}

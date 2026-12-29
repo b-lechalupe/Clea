@@ -498,11 +498,11 @@ export const useChatStore = defineStore('chat', {
     },
 
     /** Send a user message and stream the assistant answer. `images` are
-     *  data URLs riding on the main question; `svgTurns` are pre-built SVG
-     *  text turns (svgMessageText) sent BEFORE it, one user message each. */
-    async sendMessage(text: string, images: string[] = [], svgTurns: string[] = []): Promise<void> {
+     *  data URLs riding on the main question — one user message, never
+     *  several (SVG attachments are rasterized to PNG at intake). */
+    async sendMessage(text: string, images: string[] = []): Promise<void> {
       const content = text.trim()
-      if ((!content && !images.length && !svgTurns.length) || this.isStreaming || this.compressingActive) return
+      if ((!content && !images.length) || this.isStreaming || this.compressingActive) return
 
       let conv = this.activeConversation
       if (!conv) conv = await this.createConversation(false)
@@ -515,14 +515,6 @@ export const useChatStore = defineStore('chat', {
       // an old branch is shown appends THERE, which also makes this branch
       // the newest one.
       let parentMid = this.messages[this.messages.length - 1]?.mid ?? null
-      // One user message per SVG turn, chained in order — each hangs under
-      // the previous one, the first under the shown tip.
-      const svgMsgs: UiMessage[] = []
-      for (const svgText of svgTurns) {
-        const id = uid()
-        svgMsgs.push({ id, mid: id, role: 'user', content: svgText, createdAt: now, parentMid })
-        parentMid = id
-      }
       const userId = uid()
       const userMsg: UiMessage = {
         id: userId,
@@ -544,8 +536,8 @@ export const useChatStore = defineStore('chat', {
         createdAt: Date.now(),
         parentMid: userId,
       }
-      this.nodes.push(...svgMsgs, userMsg, assistant)
-      this.messages.push(...svgMsgs, userMsg, assistant)
+      this.nodes.push(userMsg, assistant)
+      this.messages.push(userMsg, assistant)
       // Capture the array and the placeholder (the reactive element,
       // see the note on runAssistant) synchronously, before any await — a
       // conversation switch during the DB round-trips below must not
@@ -567,23 +559,18 @@ export const useChatStore = defineStore('chat', {
             await db.conversations.put(plainDeep(conv))
           }
           // Mid: sync identity — a fresh UUID, also the UI message id.
-          // Every user message of this send lands in the SAME transaction:
-          // the SVG turns first (in order), then the main question.
-          for (const m of [...svgMsgs, userMsg]) {
-            await db.messages.add({
-              conversationId: conv.id,
-              role: 'user',
-              content: m.content,
-              ...(m.images?.length ? { images: m.images } : {}),
-              mid: m.id,
-              createdAt: now,
-              parentMid: m.parentMid,
-            })
-          }
+          await db.messages.add({
+            conversationId: conv.id,
+            role: 'user',
+            content: userMsg.content,
+            ...(userMsg.images?.length ? { images: userMsg.images } : {}),
+            mid: userMsg.id,
+            createdAt: now,
+            parentMid: userMsg.parentMid,
+          })
           // The first question is the provisional title immediately, so the
           // top bar is never "New conversation" while a thinking model dawdles.
-          const titleFrom = svgMsgs.length ? svgMsgs[0].content : content
-          if (!conv.title && titleFrom) conv.title = titleFrom.length > 40 ? titleFrom.slice(0, 40) + '…' : titleFrom
+          if (!conv.title && content) conv.title = content.length > 40 ? content.slice(0, 40) + '…' : content
           this.touch(conv)
         })
       }

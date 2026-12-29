@@ -29,7 +29,7 @@
 import { computed, nextTick, onMounted, onUnmounted, onUpdated, ref, watch } from 'vue'
 import { t, tf, locale } from '../lib/i18n'
 import { modelName, supportsImages } from '../lib/llm'
-import { svgMessageText } from '../lib/chat'
+import { rasterizeSvg } from '../lib/svg-raster'
 import { useChatStore, type UiMessage } from '../stores/chat'
 import { useProjectsStore } from '../stores/projects'
 import { toast } from '../lib/toast'
@@ -142,7 +142,9 @@ const scrollBox = ref<HTMLElement | null>(null)
 
 // --- image attachments -------------------------------------------------------
 
-type PendingAttach = { kind: 'image'; name: string; src: string } | { kind: 'svg'; name: string; text: string }
+/** One attachment waiting in the composer. SVGs arrive already rasterized
+ *  to PNG, so a name and a data URL are all there is to know. */
+type PendingAttach = { name: string; src: string }
 
 /** The files waiting in the composer, in the order they were added. */
 const pending = ref<PendingAttach[]>([])
@@ -170,20 +172,42 @@ function isImageFile(f: File): boolean {
   return f.type.startsWith('image/') || (f.type === '' && IMG_EXT.test(f.name))
 }
 
-function addFile(f: File): void {
-  const r = new FileReader()
-  if (isSvgFile(f)) {
-    // SVG never becomes an image_url: it rides as fenced text (svgTurns).
-    r.onload = () => pending.value.push({ kind: 'svg', name: f.name, text: String(r.result ?? '') })
+function readAsText(f: File): Promise<string> {
+  return new Promise((resolve) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result ?? ''))
+    r.onerror = () => resolve('')
     r.readAsText(f)
-  } else {
-    r.onload = () => pending.value.push({ kind: 'image', name: f.name, src: String(r.result ?? '') })
+  })
+}
+
+function readAsDataURL(f: File): Promise<string> {
+  return new Promise((resolve) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result ?? ''))
+    r.onerror = () => resolve('')
     r.readAsDataURL(f)
+  })
+}
+
+async function addFile(f: File): Promise<void> {
+  if (isSvgFile(f)) {
+    // SVG becomes a PNG at intake (rasterizeSvg) and rides the same
+    // image_url path from here on. An SVG that will not rasterize is
+    // dropped, and the user is told why.
+    try {
+      const src = await rasterizeSvg(await readAsText(f))
+      pending.value.push({ name: f.name, src })
+    } catch {
+      toast(t('chat.svgUnreadable'))
+    }
+    return
   }
+  pending.value.push({ name: f.name, src: await readAsDataURL(f) })
 }
 
 function addFiles(files: File[]): void {
-  for (const f of files) if (isImageFile(f)) addFile(f)
+  for (const f of files) if (isImageFile(f)) void addFile(f)
 }
 
 function onAttachChange(e: Event): void {
@@ -467,15 +491,10 @@ async function send(text?: string) {
   // alone are a sendable question: an image needs no text.
   if ((!body && !pending.value.length) || store.isStreaming || compressing.value) return
   if (!text) draft.value = ''
-  const images: string[] = []
-  const svgTurns: string[] = []
-  for (const p of pending.value) {
-    if (p.kind === 'image') images.push(p.src)
-    else svgTurns.push(svgMessageText(p.name, p.text))
-  }
+  const images = pending.value.map((p) => p.src)
   pending.value = []
   jumpToBottom() // a new user message re-sticks
-  await store.sendMessage(body, images, svgTurns)
+  await store.sendMessage(body, images)
 }
 
 const coarsePointer = useMediaQuery('(pointer: coarse)')
@@ -1682,10 +1701,7 @@ watch(() => conv.value?.id, rollGreeting)
                order they were added. -->
           <div v-if="pending.length" class="pending-strip" data-testid="pending-strip">
             <div v-for="(p, i) in pending" :key="i" class="pending-attach" data-testid="pending-attach">
-              <img
-                :src="p.kind === 'svg' ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(p.text) : p.src"
-                :alt="p.name"
-              />
+              <img :src="p.src" :alt="p.name" />
               <button
                 type="button"
                 class="pa-remove"
