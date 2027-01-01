@@ -23,8 +23,9 @@ function numericLength(value: string | null): number | null {
  * when the source gives none. width/height win when both are numeric
  * lengths (plain number or number+px); otherwise viewBox (exactly four
  * numbers, whitespace/comma separated) is the fallback. Percentages,
- * zero/negative, non-numeric and malformed values never count — a
- * dimensionless SVG cannot be rasterized, and null says so.
+ * zero/negative, non-numeric and malformed values never count. null
+ * means the source declares no usable dimensions — rasterizeSvg then
+ * falls back to the browser's intrinsic size for the loaded image.
  */
 export function parseSvgDimensions(svg: string): { width: number; height: number } | null {
   const tag = /<svg\b[^>]*>/.exec(svg)?.[0]
@@ -58,21 +59,18 @@ export function parseSvgDimensions(svg: string): { width: number; height: number
  * PNG is composited onto black by vision encoders that drop the alpha
  * channel, which makes diagrams look inverted. Opaque white is the
  * neutral default every downstream RGB conversion preserves.
- * Throws on any failure: no usable dimensions, image load error, or a
- * draw/canvas error.
+ * Dimensions resolve in order: explicit width/height or viewBox
+ * (parseSvgDimensions), else the browser's intrinsic size from the
+ * loaded Image (dimensionless SVGs render at the default object size,
+ * 300x150), else 1024x1024.
+ * Throws only on real failures: image load error (e.g. content that is
+ * not an SVG), an unavailable canvas 2d context, or a draw/canvas error.
  */
 export async function rasterizeSvg(svg: string): Promise<string> {
-  const dims = parseSvgDimensions(svg)
-  if (!dims) throw new Error('SVG has no usable dimensions')
-  const { width, height } = dims
   // Without xmlns the Image element will not treat the source as SVG.
   const source = /(?:^|\s)xmlns\s*=/.test(svg)
     ? svg
     : svg.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"')
-  const long = Math.max(width, height)
-  const scale = long < 1024 ? 1024 / long : long > 2048 ? 2048 / long : 1
-  const canvasWidth = Math.max(1, Math.round(width * scale))
-  const canvasHeight = Math.max(1, Math.round(height * scale))
   const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source)
   const img = new Image()
   await new Promise<void>((resolve, reject) => {
@@ -80,6 +78,17 @@ export async function rasterizeSvg(svg: string): Promise<string> {
     img.onerror = () => reject(new Error('SVG image failed to load'))
     img.src = url
   })
+  // Load first, size after: the fallbacks may come from the loaded image.
+  const dims = parseSvgDimensions(svg)
+  const { width, height } =
+    dims ??
+    (img.naturalWidth > 0 && img.naturalHeight > 0
+      ? { width: img.naturalWidth, height: img.naturalHeight }
+      : { width: 1024, height: 1024 })
+  const long = Math.max(width, height)
+  const scale = long < 1024 ? 1024 / long : long > 2048 ? 2048 / long : 1
+  const canvasWidth = Math.max(1, Math.round(width * scale))
+  const canvasHeight = Math.max(1, Math.round(height * scale))
   const canvas = document.createElement('canvas')
   canvas.width = canvasWidth
   canvas.height = canvasHeight
