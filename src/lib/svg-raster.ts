@@ -54,7 +54,10 @@ export function parseSvgDimensions(svg: string): { width: number; height: number
 /**
  * Rasterize an SVG source to a PNG data URL. The long edge is clamped to
  * [1024, 2048] px (small SVGs upscale, huge ones downscale, aspect ratio
- * preserved); the background is NOT filled, transparency is kept.
+ * preserved). The canvas is filled WHITE before drawing: a transparent
+ * PNG is composited onto black by vision encoders that drop the alpha
+ * channel, which makes diagrams look inverted. Opaque white is the
+ * neutral default every downstream RGB conversion preserves.
  * Throws on any failure: no usable dimensions, image load error, or a
  * draw/canvas error.
  */
@@ -82,6 +85,8 @@ export async function rasterizeSvg(svg: string): Promise<string> {
   canvas.height = canvasHeight
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('canvas 2d context unavailable')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, canvasWidth, canvasHeight)
   ctx.drawImage(img, 0, 0, canvasWidth, canvasHeight)
   return canvas.toDataURL('image/png')
 }

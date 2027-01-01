@@ -27,6 +27,9 @@ const SVG_TEXT =
   '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><rect width="200" height="100" fill="#336699"/></svg>'
 // An SVG with no dimensions at all cannot be rasterized.
 const SVG_NO_DIMS = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>'
+// Mostly transparent: only a small rect, the rest has no background.
+const SVG_TRANSPARENT =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><rect x="80" y="30" width="40" height="40" fill="#336699"/></svg>'
 
 async function lastBody() {
   const res = await fetch(`http://127.0.0.1:${PORT}/last`)
@@ -118,6 +121,35 @@ test('SVG is rasterized to a PNG image_url on the main user message', async ({ p
   const second = userMessages(await lastBody())
   expect(second).toHaveLength(2)
   expect(second[0].content).toEqual(first[0].content)
+})
+
+test('SVG rasterization fills transparent areas with opaque white', async ({ page }) => {
+  await completeOnboarding(page, PORT, 'stub-vision-model')
+  await page.getByTestId('attach-input').setInputFiles({
+    name: 'transparent.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(SVG_TRANSPARENT),
+  })
+  await expect(page.getByTestId('pending-attach')).toHaveCount(1)
+  // Sample the rasterized PNG: vision encoders drop alpha (black
+  // composite), so transparent areas must already be opaque white.
+  const pixels = await page.evaluate(async () => {
+    const src = document.querySelector('[data-testid="pending-attach"] img')!.getAttribute('src')!
+    const img = new Image()
+    const loaded = Promise.withResolvers<void>()
+    img.onload = () => loaded.resolve()
+    img.onerror = () => loaded.reject(new Error('pending image failed to load'))
+    img.src = src
+    await loaded.promise
+    const canvas = document.createElement('canvas')
+    canvas.width = img.naturalWidth
+    canvas.height = img.naturalHeight
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(img, 0, 0)
+    const corner = [...ctx.getImageData(0, 0, 1, 1).data]
+    const center = [...ctx.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data]
+    return { corner, center }
+  })
+  expect(pixels.corner).toEqual([255, 255, 255, 255])
+  expect(pixels.center).toEqual([51, 102, 153, 255])
 })
 
 test('an SVG with no dimensions is dropped, not sent as text', async ({ page }) => {
